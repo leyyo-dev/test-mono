@@ -12,6 +12,3 @@ assert and Zod validator of rule-mono, and the scheduler with its metrics.
   after the instance.
 
 ## Next
-
-- A check that `complete`, `fail` and `release` of call-scoped instances ran, once the call scope
-  exists (leyyo/common-mono `docs/todo.md`, "call scope").

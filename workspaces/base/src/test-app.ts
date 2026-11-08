@@ -1,5 +1,6 @@
 import {
   asl,
+  callRunner,
   Container,
   compileHandler,
   config,
@@ -116,6 +117,12 @@ export interface TestApp {
   inject(request: InjectedRequest): Promise<HttpReply>;
   /** Runs `fn` in a test context, with its values and correlation id. */
   run<R>(fn: () => R, options?: TestContextOptions): R;
+  /**
+   * Runs `fn` as a call (`callRunner.run` of `@leyyo/core`), so a service that reads call-scoped
+   * instances is tested without a handler: `complete` after a success, `fail` after a failure, then
+   * `release`.
+   */
+  inCall<R>(fn: () => R | Promise<R>, kind?: string): Promise<R>;
   /** Stops the application and runs every reset (`testResets`); a second call does nothing. */
   stop(): Promise<void>;
 }
@@ -217,6 +224,10 @@ export class TestAppImpl implements TestApp {
 
   run<R>(fn: () => R, options: TestContextOptions = {}): R {
     return asl.$test(options, fn);
+  }
+
+  inCall<R>(fn: () => R | Promise<R>, kind = 'test'): Promise<R> {
+    return callRunner.run(kind, fn);
   }
 
   async stop(): Promise<void> {

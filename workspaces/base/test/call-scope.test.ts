@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { Field, Inject, Injectable, Output, type BaseError, type CallScoped } from '@leyyo/core';
+import { Get } from '@leyyo/common-http';
+import { Controller } from '@leyyo/server';
+import { testKit, type TestApp } from '@leyyo/test';
+
+const events: string[] = [];
+
+@Injectable({ scope: 'call' })
+class Ledger implements CallScoped {
+  private readonly _lines: string[] = [];
+
+  add(line: string): number {
+    this._lines.push(line);
+    return this._lines.length;
+  }
+
+  complete(): void {
+    events.push(`complete ${this._lines.join(',')}`);
+  }
+
+  fail(error: BaseError): void {
+    events.push(`fail ${error.message}`);
+  }
+
+  release(): void {
+    events.push('release');
+  }
+}
+
+@Injectable()
+class LedgerService {
+  @Inject(Ledger) accessor ledger!: Ledger;
+
+  record(line: string): number {
+    return this.ledger.add(line);
+  }
+}
+
+class CountDto {
+  @Field('integer') count!: number;
+}
+
+@Controller({ path: '/ledger' })
+class LedgerController {
+  @Inject(LedgerService) accessor service!: LedgerService;
+
+  @Get()
+  @Output(CountDto)
+  write(): CountDto {
+    this.service.record('a');
+    return Object.assign(new CountDto(), { count: this.service.record('b') });
+  }
+}
+
+describe('[4.1] the call scope in tests', () => {
+  let app: TestApp | undefined;
+
+  afterEach(async () => {
+    await app?.stop();
+    app = undefined;
+    events.length = 0;
+  });
+
+  it('[4.1.1] an HTTP request has one ledger, completed and released after it', async () => {
+    app = await testKit.app();
+    const reply = await app.inject({ method: 'GET', path: '/ledger' });
+    expect(reply.body).toEqual({ count: 2 });
+    expect(events).toEqual(['complete a,b', 'release']);
+    await app.inject({ method: 'GET', path: '/ledger' });
+    expect(events.slice(2)).toEqual(['complete a,b', 'release']);
+  });
+
+  it('[4.1.2] call goes through the same ends', async () => {
+    app = await testKit.app();
+    expect(await app.call(LedgerController, 'write')).toMatchObject({ body: { count: 2 } });
+    expect(events).toEqual(['complete a,b', 'release']);
+  });
+
+  it('[4.1.3] inCall tests a service without a handler; a failure runs fail', async () => {
+    app = await testKit.app();
+    const service = app.get(LedgerService);
+    expect(await app.inCall(() => service.record('x'))).toBe(1);
+    await expect(
+      app.inCall(() => {
+        service.record('y');
+        throw new Error('broken');
+      }),
+    ).rejects.toMatchObject({ message: 'broken' });
+    expect(events).toEqual(['complete x', 'release', 'fail broken', 'release']);
+  });
+});

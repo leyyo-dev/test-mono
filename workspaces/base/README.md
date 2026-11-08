@@ -62,6 +62,7 @@ describe('[1.1] orders', () => {
   that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
   never throws: an error result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  `inCall(fn)` (runs `fn` as a call, so call-scoped instances get `complete`, `fail` and `release`),
   `logs`, `stop()`.
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
   its name) or of a thrown value, as its class; `undefined` for a success.
