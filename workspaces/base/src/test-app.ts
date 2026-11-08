@@ -1,0 +1,222 @@
+import {
+  asl,
+  Container,
+  compileHandler,
+  config,
+  container as globalContainer,
+  DeveloperError,
+  Lifecycle,
+  lifecycle as globalLifecycle,
+  logger,
+  packageGuard,
+  Registry,
+  testResets,
+  type AnyClass,
+  type ConfigSource,
+  type HandlerContext,
+  type HandlerPlan,
+  type InjectionKey,
+  type InvokeResult,
+  type LogRecord,
+  type ProviderSpec,
+  type TestContextOptions,
+} from '@leyyo/core';
+import type { HttpReply, InjectedRequest, MemoryHttpProvider } from '@leyyo/server';
+
+/** A provider replaced for a test: `{ key: OrderRepo, provider: { useValue: fakeRepo } }`. */
+export interface TestOverride<T = unknown> {
+  readonly key: InjectionKey<T>;
+  readonly provider: ProviderSpec<T>;
+}
+
+/** The HTTP server of a test application: an in-memory server under `contextPath`. */
+export interface TestHttpOptions {
+  /** The first path segment of every route, as in the application (`orders-api`). */
+  readonly contextPath?: string;
+}
+
+/** How `testKit.app(...)` builds a test application. */
+export interface TestAppOptions {
+  /**
+   * The only classes the application sees: a container of its own with these classes and a
+   * lifecycle of its own. List the hosts too (`HttpServerHost`). Without it the application uses
+   * the global container and lifecycle and sees every class the test file loaded, as in
+   * production.
+   */
+  readonly classes?: readonly AnyClass[];
+  /** Raw config values by key (`ORDERS_URL`), the only config source; no environment variables. */
+  readonly config?: Readonly<Record<string, unknown>>;
+  /** Providers replaced before the start. */
+  readonly overrides?: readonly TestOverride[];
+  /**
+   * The in-memory HTTP server for `inject`, attached by the kit (`prv.6.5` lets the test kit attach
+   * for the application). On by default when the test loaded `@leyyo/server`, which needs a server
+   * for its controllers also when the test only uses `call`; `false` attaches none.
+   */
+  readonly http?: boolean | TestHttpOptions;
+  /**
+   * Runs after config is loaded and before the start: attach the memory drivers of the areas
+   * (`GraphdbMemory.create().attach()`) and other providers here.
+   */
+  readonly setup?: () => void | Promise<void>;
+  /** Collects the log lines in `logs` instead of writing them; on by default. */
+  readonly captureLogs?: boolean;
+}
+
+/** A started application for a test; `stop()` puts every state back. */
+export interface TestApp {
+  /** The container the application resolves from. */
+  readonly container: Container;
+  /** The captured log lines, oldest first; empty when `captureLogs` is off. */
+  readonly logs: readonly LogRecord[];
+  /** The instance or value of `key`. */
+  get<T>(key: InjectionKey<T>): T;
+  /**
+   * Replaces the provider of `key` while the application runs: the next resolution of `key` gets
+   * the new one, while instances that already took the old one keep it (a controller that resolved
+   * its repository). Replace what a call uses in `overrides`, before the start.
+   */
+  override<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void;
+  /**
+   * Calls the endpoint `member` of `cls` with `input` through the whole pipeline (enrichers,
+   * checks, input cast and validation, interceptors, the output whitelist, response pipes) without
+   * a server. Never throws: a failure is an error result (`testKit.errorOf(result)`).
+   */
+  call(
+    cls: AnyClass,
+    member: string,
+    input?: unknown,
+    prepare?: (ctx: HandlerContext) => void,
+  ): Promise<InvokeResult>;
+  /** Sends a request to the in-memory HTTP server, through the same routes as a real one. */
+  inject(request: InjectedRequest): Promise<HttpReply>;
+  /** Runs `fn` in a test context, with its values and correlation id. */
+  run<R>(fn: () => R, options?: TestContextOptions): R;
+  /** Stops the application and runs every reset (`testResets`); a second call does nothing. */
+  stop(): Promise<void>;
+}
+
+/**
+ * A test application; `testKit.app(...)` creates and starts it.
+ * @internal
+ */
+export class TestAppImpl implements TestApp {
+  readonly container: Container;
+  private readonly _lifecycle: Lifecycle;
+  private readonly _plans = new Map<AnyClass, Map<string, HandlerPlan>>();
+  private _logs: LogRecord[] = [];
+  private _http: MemoryHttpProvider | undefined;
+  private _stopped = false;
+
+  constructor(private readonly _options: TestAppOptions) {
+    const classes = _options.classes;
+    if (classes === undefined) {
+      this.container = globalContainer;
+      this._lifecycle = globalLifecycle;
+    } else {
+      this.container = new Container({ classes: [...classes] });
+      this._lifecycle = new Lifecycle({ container: this.container, registry: new Registry() });
+    }
+  }
+
+  get logs(): readonly LogRecord[] {
+    return this._logs;
+  }
+
+  /**
+   *
+   */
+  async start(): Promise<void> {
+    if (this._options.captureLogs !== false) {
+      this._logs = logger.$testCapture();
+    }
+    config.load({ sources: [configSource(this._options.config ?? {})] });
+    for (const item of this._options.overrides ?? []) {
+      this.container.$testOverride(item.key, item.provider);
+    }
+    const http = this._options.http ?? packageGuard.has('@leyyo/server');
+    if (http !== false) {
+      const { MemoryHttpProvider } = await import('@leyyo/server');
+      const contextPath = http === true ? undefined : http.contextPath;
+      this._http = MemoryHttpProvider.create()
+        .http(contextPath === undefined ? {} : { contextPath })
+        .attach();
+    }
+    await this._options.setup?.();
+    await this._lifecycle.start();
+  }
+
+  get<T>(key: InjectionKey<T>): T {
+    return this.container.get(key);
+  }
+
+  override<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
+    this.container.$testOverride(key, provider);
+  }
+
+  call(
+    cls: AnyClass,
+    member: string,
+    input?: unknown,
+    prepare?: (ctx: HandlerContext) => void,
+  ): Promise<InvokeResult> {
+    const plan = this._planOf(cls, member);
+    return prepare === undefined ? plan.invoke(input) : plan.invoke(input, prepare);
+  }
+
+  inject(request: InjectedRequest): Promise<HttpReply> {
+    if (this._http === undefined) {
+      throw new DeveloperError(
+        'leyyo.test.http-off',
+        'The test application has no HTTP server; install @leyyo/server and leave `http` on',
+        { path: request.path },
+      );
+    }
+    return this._http.inject(request);
+  }
+
+  run<R>(fn: () => R, options: TestContextOptions = {}): R {
+    return asl.$test(options, fn);
+  }
+
+  async stop(): Promise<void> {
+    if (this._stopped) {
+      return;
+    }
+    this._stopped = true;
+    const state = this._lifecycle.state;
+    if (state === 'running' || state === 'ready') {
+      await this._lifecycle.stop();
+    }
+    if (this._lifecycle !== globalLifecycle) {
+      this._lifecycle.$testReset();
+    }
+    await testResets.$testRun();
+  }
+
+  private _planOf(cls: AnyClass, member: string): HandlerPlan {
+    let plans = this._plans.get(cls);
+    if (plans === undefined) {
+      plans = new Map();
+      this._plans.set(cls, plans);
+    }
+    let plan = plans.get(member);
+    if (plan === undefined) {
+      plan = compileHandler(cls, member, { container: this.container });
+      plans.set(member, plan);
+    }
+    return plan;
+  }
+}
+
+/**
+ * The config source of raw values by key, named `test`.
+ * @internal
+ */
+export function configSource(values: Readonly<Record<string, unknown>>): ConfigSource {
+  return {
+    name: 'test',
+    keys: () => Object.keys(values),
+    get: (key) => values[key],
+  };
+}

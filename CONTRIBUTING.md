@@ -1,0 +1,40 @@
+# Contributing
+
+A Leyyo monorepo (the leyyo `mon` rules). Its packages live in `workspaces/<folder>` and share one
+version; the root `workspaces` field lists them in build order. The developer tools (bump, commit,
+publish, banner) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing a CI runs
+needs it.
+
+## Dependencies
+
+- `@leyyo/core` comes from the registry; it is a peer dependency of every package, and a dev
+  dependency for its own tests. The kit needs the version with `testResets`.
+- `@leyyo/server` and `vitest` are optional peer dependencies of `@leyyo/test`: the kit loads
+  `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports `vitest`.
+- The kit never depends on an area (sql, cache, broker...). An area brings its own test helpers
+  under its `/testing` export and registers its resets in `testResets`.
+- Inside this repository packages resolve to their source through the `@leyyo/test-mono`
+  condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+
+## Code
+
+English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
+strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first.
+
+- `@leyyo/test` attaches the in-memory HTTP server for the application: `attachGuard` of
+  `@leyyo/core` lets it (`prv.6.5`). It attaches nothing else; the memory drivers of the areas are
+  attached by the test in `setup`.
+- The runner-neutral part asserts nothing: it answers values (`errorOf`) that any runner checks.
+  Matchers and mocks live in `@leyyo/test/vitest`.
+
+## Tests
+
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
+  (`[1.1.2] ...`).
+- Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
+
+## Before committing
+
+`npm run check` must pass. Every commit raises the version, the same in every workspace:
+`leyyo commit "<message>"` raises the build number when needed. The pre-commit hook (`leyyo guard`)
+refuses a commit whose version is not greater than the one in `HEAD`.

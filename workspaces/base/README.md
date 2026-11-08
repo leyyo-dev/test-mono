@@ -1,0 +1,77 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+   ░██                        ░██
+   ░██                        ░██
+░████████░███████  ░███████░████████
+   ░██  ░██    ░██░██         ░██
+   ░██  ░█████████ ░███████   ░██
+   ░██  ░██              ░██  ░██
+    ░████░███████  ░███████    ░████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+# @leyyo/test
+
+The test kit of Leyyo: a started application for a test, providers replaced, endpoints called
+through the whole pipeline without a server, requests to an in-memory HTTP server, captured logs,
+errors checked by their class, and one reset of every state of every package.
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { NotFoundError } from '@leyyo/core';
+import { vitestKit } from '@leyyo/test/vitest';
+
+describe('[1.1] orders', () => {
+  const repo = vitestKit.mockOf(OrderRepo);
+  const app = vitestKit.useTestApp({
+    config: { ORDERS_CURRENCY: 'TRY' },
+    overrides: [{ key: OrderRepo, provider: { useValue: repo } }],
+  });
+
+  it('[1.1.1] a missing order is a 404', async () => {
+    repo.find.mockReturnValue(undefined);
+    expect(await app().call(OrderController, 'get', { id: 'x' })).toFailWith(NotFoundError, {
+      entity: 'order',
+    });
+    expect(await app().inject({ method: 'GET', path: '/orders/x' })).toFailWith(NotFoundError);
+  });
+});
+```
+
+## `testKit` (runner-neutral)
+
+- `testKit.app(options)`: builds and starts an application; `stop()` stops it and runs every reset.
+  - `config`: raw values by key, the only config source (no environment variables).
+  - `overrides`: `{ key, provider }` pairs (`useValue`, `useClass`, `useFactory`) applied before
+    the start.
+  - `setup()`: runs before the start; attach the memory drivers of the areas here
+    (`GraphdbMemory.create().attach()`).
+  - `http`: the in-memory HTTP server of `@leyyo/server`, attached by the kit; on when the test
+    loaded `@leyyo/server`, `{ contextPath }` for the first path segment, `false` for none.
+  - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
+    too (`HttpServerHost`). Without it the application uses the global ones, as in production.
+  - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default.
+- The application: `get(key)`, `override(key, provider)` (the next resolution gets it; instances
+  that took the old one keep it), `call(Controller, 'method', input)` (never throws; an error
+  result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  `logs`, `stop()`.
+- `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
+  its name) or of a thrown value, as its class; `undefined` for a success.
+- `testKit.reset()`: every reset registered in `testResets` of `@leyyo/core`.
+
+## `@leyyo/test/vitest`
+
+Needs `vitest` (an optional peer dependency). Importing it adds the matchers to `expect`.
+
+- `vitestKit.useTestApp(options)`: starts the application before the file (`per: 'test'`: before
+  every test) and stops it after; the returned function answers the running one.
+- `vitestKit.mockOf(Class)`: every method of the class and its parents as `vi.fn()`.
+- `expect(outcome).toFailWith(ErrorClass, params?)`, `expect(outcome).toSucceed()`.
+
+## Resets
+
+Every package registers the `$testReset` of its process-wide states in `testResets` of
+`@leyyo/core` when it loads; `stop()` runs them all, the last registered first. A package whose
+state is missing there leaks into the next test: register it in the package, never in the test.
