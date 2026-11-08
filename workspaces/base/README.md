@@ -44,6 +44,8 @@ describe('[1.1] orders', () => {
 
 - `testKit.app(options)`: builds and starts an application; `stop()` stops it and runs every reset.
   - `config`: raw values by key, the only config source (no environment variables).
+  - `settings`: values by settings FQN and field, loaded as a settings server, so they pass the
+    types and validators of their `@Settings` classes; a refused value stops the start.
   - `overrides`: `{ key, provider }` pairs (`useValue`, `useClass`, `useFactory`) applied before
     the start.
   - `setup()`: runs before the start; attach the memory drivers of the areas here
@@ -57,8 +59,9 @@ describe('[1.1] orders', () => {
     too (`HttpServerHost`). Without it the application uses the global ones, as in production.
   - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default.
 - The application: `get(key)`, `override(key, provider)` (the next resolution gets it; instances
-  that took the old one keep it), `call(Controller, 'method', input)` (never throws; an error
-  result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
+  (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
+  never throws: an error result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
   `logs`, `stop()`.
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
   its name) or of a thrown value, as its class; `undefined` for a success.

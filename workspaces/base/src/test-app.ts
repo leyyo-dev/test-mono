@@ -10,6 +10,7 @@ import {
   logger,
   packageGuard,
   Registry,
+  settings,
   testResets,
   type AnyClass,
   type ConfigSource,
@@ -19,6 +20,8 @@ import {
   type InvokeResult,
   type LogRecord,
   type ProviderSpec,
+  type RunOptions,
+  type SettingsValues,
   type TestContextOptions,
 } from '@leyyo/core';
 import type { HttpClientReply, HttpClientRequest } from '@leyyo/http';
@@ -36,6 +39,12 @@ export interface TestHttpOptions {
   readonly contextPath?: string;
 }
 
+/** The context of one `call`: its correlation id, its values and a callback of the transport. */
+export interface TestCallOptions extends RunOptions {
+  /** Runs in the call's context before the pipeline, after `correlationId` and `values` are set. */
+  readonly prepare?: (ctx: HandlerContext) => void;
+}
+
 /** How `testKit.app(...)` builds a test application. */
 export interface TestAppOptions {
   /**
@@ -47,6 +56,12 @@ export interface TestAppOptions {
   readonly classes?: readonly AnyClass[];
   /** Raw config values by key (`ORDERS_URL`), the only config source; no environment variables. */
   readonly config?: Readonly<Record<string, unknown>>;
+  /**
+   * Settings values by FQN and field (`{ 'sales.OrderSettings': { limit: 5 } }`), loaded as a
+   * settings server over the packages' files, so they pass the types and validators of their
+   * `@Settings` classes.
+   */
+  readonly settings?: SettingsValues;
   /** Providers replaced before the start. */
   readonly overrides?: readonly TestOverride[];
   /**
@@ -87,13 +102,15 @@ export interface TestApp {
   /**
    * Calls the endpoint `member` of `cls` with `input` through the whole pipeline (enrichers,
    * checks, input cast and validation, interceptors, the output whitelist, response pipes) without
-   * a server. Never throws: a failure is an error result (`testKit.errorOf(result)`).
+   * a server, in a context of its own with the correlation id and the values of `options` (the
+   * fields of `defineAslRules` by their tokens). Never throws: a failure is an error result
+   * (`testKit.errorOf(result)`).
    */
   call(
     cls: AnyClass,
     member: string,
     input?: unknown,
-    prepare?: (ctx: HandlerContext) => void,
+    options?: TestCallOptions,
   ): Promise<InvokeResult>;
   /** Sends a request to the in-memory HTTP server, through the same routes as a real one. */
   inject(request: InjectedRequest): Promise<HttpReply>;
@@ -139,6 +156,10 @@ export class TestAppImpl implements TestApp {
       this._logs = logger.$testCapture();
     }
     config.load({ sources: [configSource(this._options.config ?? {})] });
+    const values = this._options.settings;
+    if (values !== undefined) {
+      settings.useRemote({ name: 'test', load: () => Promise.resolve(values) });
+    }
     for (const item of this._options.overrides ?? []) {
       this.container.$testOverride(item.key, item.provider);
     }
@@ -169,10 +190,18 @@ export class TestAppImpl implements TestApp {
     cls: AnyClass,
     member: string,
     input?: unknown,
-    prepare?: (ctx: HandlerContext) => void,
+    options: TestCallOptions = {},
   ): Promise<InvokeResult> {
-    const plan = this._planOf(cls, member);
-    return prepare === undefined ? plan.invoke(input) : plan.invoke(input, prepare);
+    const { correlationId, values = [], prepare } = options;
+    return this._planOf(cls, member).invoke(input, (ctx) => {
+      if (correlationId !== undefined) {
+        asl.setCorrelationId(correlationId);
+      }
+      for (const [key, value] of values) {
+        asl.set(key, value);
+      }
+      prepare?.(ctx);
+    });
   }
 
   inject(request: InjectedRequest): Promise<HttpReply> {

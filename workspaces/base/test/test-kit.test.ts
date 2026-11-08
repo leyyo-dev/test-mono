@@ -1,8 +1,48 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { container, lifecycle, NotFoundError, testResets } from '@leyyo/core';
-import { HttpServerHost } from '@leyyo/server';
+import {
+  asl,
+  container,
+  defineAslRules,
+  Field,
+  lifecycle,
+  NotFoundError,
+  Output,
+  Settings,
+  settings,
+  testResets,
+} from '@leyyo/core';
+import { Get } from '@leyyo/common-http';
+import { Controller, HttpServerHost } from '@leyyo/server';
 import { testKit, type TestApp } from '@leyyo/test';
 import { OrderController, OrderRepo } from './fixture.ts';
+
+interface ShopFields {
+  tenantId: string;
+}
+
+const shop = defineAslRules<ShopFields>('test.kit.Shop', { tenantId: 'text' });
+
+class ContextDto {
+  @Field('text') correlationId!: string;
+  @Field('text') tenantId!: string;
+}
+
+@Controller({ path: '/context' })
+class ContextController {
+  @Get()
+  @Output(ContextDto)
+  read(): ContextDto {
+    return Object.assign(new ContextDto(), {
+      correlationId: asl.correlationId,
+      tenantId: shop.tenantId,
+    });
+  }
+}
+
+@Settings('test.kit.ShopSettings')
+class ShopSettings {
+  @Field('integer') limit = 10;
+}
 
 describe('[1.1] testKit.app', () => {
   let app: TestApp | undefined;
@@ -87,5 +127,35 @@ describe('[1.2] testKit.errorOf', () => {
     expect(testKit.errorOf({ status: 200, headers: {}, body: {} })).toBeUndefined();
     expect(testKit.errorOf(new Error('boom'))?.message).toContain('boom');
     expect(testKit.errorOf('text')).toBeUndefined();
+  });
+});
+
+describe('[1.3] call context and settings', () => {
+  let app: TestApp | undefined;
+
+  afterEach(async () => {
+    await app?.stop();
+    app = undefined;
+  });
+
+  it('[1.3.1] call runs with the given correlation id and context values', async () => {
+    app = await testKit.app();
+    const result = await app.call(ContextController, 'read', undefined, {
+      correlationId: 'c-42',
+      values: [[shop.tokens.tenantId, 't1']],
+    });
+    expect(result).toMatchObject({ ok: true, body: { correlationId: 'c-42', tenantId: 't1' } });
+  });
+
+  it('[1.3.2] settings values reach their class through its types', async () => {
+    app = await testKit.app({ settings: { 'test.kit.ShopSettings': { limit: '5' } } });
+    expect(settings.get(ShopSettings).limit).toBe(5);
+  });
+
+  it('[1.3.3] a settings value its type refuses stops the start', async () => {
+    await expect(
+      testKit.app({ settings: { 'test.kit.ShopSettings': { limit: 'many' } } }),
+    ).rejects.toMatchObject({ name: 'ConfigLoadError' });
+    expect(lifecycle.state).toBe('define');
   });
 });
