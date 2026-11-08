@@ -13,6 +13,8 @@ needs it.
   `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports `vitest`.
 - The kit never depends on an area (sql, cache, broker...). An area brings its own test helpers
   under its `/testing` export and registers its resets in `testResets`.
+- A new package with a process-wide state registers its `$testReset` in `testResets` in the same
+  file, right after the instance.
 - Inside this repository packages resolve to their source through the `@leyyo/test-mono`
   condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
 

@@ -17,6 +17,14 @@ repositories). A forgotten one leaked state into the next test.
    together. The core registers its own (container, lifecycle, registry lock, config, settings,
    logger, providers, pipeline, ASL, correlation, languages, known PII, setup). The name stays
    `testResets`: production code calls `register`; only `$testRun` is test-only.
+
+   Registered in `testResets` on 2026-11-08 (`@leyyo/core` 4.1.89): the pools, metrics,
+   subscribers, listeners and workers of every area, the HTTP, WebSocket and gRPC servers (closed,
+   then reset), grpc clients and health, entity-mono's context, repositories, hooks and stores, the
+   ORM pools, the caller settings, `texts` of `@leyyo/common-i18n`, the health of
+   `@leyyo/app-infra`, and the assert and Zod validator of rule-mono, and the scheduler with its
+   metrics.
+
 2. **Runner-neutral kit with a Vitest subpath**: `@leyyo/test` asserts nothing; `@leyyo/test/vitest`
    adds `useTestApp`, `mockOf` and the matchers `toFailWith` and `toSucceed`.
 3. **Area helpers stay in their areas**: the kit never depends on sql, cache, broker...; each area
