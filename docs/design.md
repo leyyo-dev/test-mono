@@ -26,8 +26,12 @@ repositories). A forgotten one leaked state into the next test.
    `@leyyo/test`, so the kit attaches the in-memory HTTP server itself. It is on whenever the test
    loaded `@leyyo/server`, which needs a server for its controllers even when the test only calls
    them.
-5. **SQL in tests**: SQLite `:memory:` through the SQLite driver of leyyo/sql-mono, a helper under
-   `@leyyo/sql/testing`; SQL a dialect of its own uses runs against the real container.
+5. **SQL in tests**: SQLite `:memory:` through the SQLite driver of leyyo/sql-mono, attached in
+   `setup` (`SqlSqlite.create().configure({ file: ':memory:' }).attach()`); one line, so no helper.
+   SQL a dialect of its own uses runs against the real container.
+6. **Remotes in tests**: `remote: true` attaches `MemoryHttpClientProvider` of `@leyyo/http`
+   (2026-11-08), whose handler sends every request to the in-memory server; a remote of the service
+   calls the service itself.
 
 ## NestJS and the kit
 

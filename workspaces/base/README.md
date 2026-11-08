@@ -50,6 +50,9 @@ describe('[1.1] orders', () => {
     (`GraphdbMemory.create().attach()`).
   - `http`: the in-memory HTTP server of `@leyyo/server`, attached by the kit; on when the test
     loaded `@leyyo/server`, `{ contextPath }` for the first path segment, `false` for none.
+  - `remote: true`: every outgoing request (`HttpClient`, the remotes) goes to the application's
+    own in-memory server through `MemoryHttpClientProvider` of `@leyyo/http`, so a remote of the
+    service calls the service itself; needs `http`.
   - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
     too (`HttpServerHost`). Without it the application uses the global ones, as in production.
   - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default.
@@ -69,6 +72,23 @@ Needs `vitest` (an optional peer dependency). Importing it adds the matchers to 
   every test) and stops it after; the returned function answers the running one.
 - `vitestKit.mockOf(Class)`: every method of the class and its parents as `vi.fn()`.
 - `expect(outcome).toFailWith(ErrorClass, params?)`, `expect(outcome).toSucceed()`.
+
+## Databases and other areas
+
+The kit knows no area. A test attaches the memory implementation of each area it needs in
+`setup`, as the application attaches its drivers; `stop()` forgets them with the other resets:
+
+```ts
+const app = await testKit.app({
+  setup: () => {
+    SqlSqlite.create().configure({ file: ':memory:' }).attach(); // SQL in memory
+    CacheMemory.create().attach();
+  },
+});
+```
+
+SQL that only one database understands (`jsonb`, `RETURNING` of an older SQLite) runs against the
+real container of the Docker catalog instead.
 
 ## Resets
 

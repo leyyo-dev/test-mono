@@ -9,7 +9,8 @@ import {
   NotFoundError,
   Output,
 } from '@leyyo/core';
-import { Get, Path } from '@leyyo/common-http';
+import { contract, Get, HttpApi, Path } from '@leyyo/common-http';
+import { Remote } from '@leyyo/http';
 import { Controller } from '@leyyo/server';
 
 @Config('test.fixture.Orders', { prefix: 'ORDERS' })
@@ -50,3 +51,18 @@ export class OrderController {
     return Object.assign(new OrderDto(), order, { currency: config.get(OrdersConfig).currency });
   }
 }
+
+/** The contract of the order routes, as another service sees them. */
+@HttpApi('/orders')
+class OrderApi {
+  @Get('/:id')
+  @Input(OrderParams)
+  @Output(OrderDto)
+  get(input: OrderParams): Promise<OrderDto> {
+    return contract(input);
+  }
+}
+
+/** The remote of the order service; the test kit sends it to the in-memory server. */
+@Remote({ baseUrl: 'http://orders/orders-api', timeoutMs: 1000 })
+export class OrderRemote extends OrderApi {}

@@ -13,9 +13,6 @@ assert and Zod validator of rule-mono, and the scheduler with its metrics.
 
 ## Next
 
-- The remote client on the in-memory server: a client provider of `@leyyo/http/testing` whose
-  `send` goes to a handler function, and `app.remote()` in the kit that points it at `inject`.
-- SQL in tests: a helper under `@leyyo/sql/testing` that attaches SQLite `:memory:`.
 - Context values in `call`: the values of `run` reach a handler only with `joinScope`; a
   `call(..., { values, correlationId })` option that fills them through `prepare`.
 - Settings in `testKit.app` (`settings` values like `config`).

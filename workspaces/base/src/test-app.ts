@@ -21,6 +21,7 @@ import {
   type ProviderSpec,
   type TestContextOptions,
 } from '@leyyo/core';
+import type { HttpClientReply, HttpClientRequest } from '@leyyo/http';
 import type { HttpReply, InjectedRequest, MemoryHttpProvider } from '@leyyo/server';
 
 /** A provider replaced for a test: `{ key: OrderRepo, provider: { useValue: fakeRepo } }`. */
@@ -54,6 +55,12 @@ export interface TestAppOptions {
    * for its controllers also when the test only uses `call`; `false` attaches none.
    */
   readonly http?: boolean | TestHttpOptions;
+  /**
+   * Sends every outgoing request (`HttpClient`, the remotes) to the application's own in-memory
+   * server, through `MemoryHttpClientProvider` of `@leyyo/http`: a remote of the service calls the
+   * service itself, with no network. Needs `http`; off by default.
+   */
+  readonly remote?: boolean;
   /**
    * Runs after config is loaded and before the start: attach the memory drivers of the areas
    * (`GraphdbMemory.create().attach()`) and other providers here.
@@ -96,6 +103,9 @@ export interface TestApp {
   stop(): Promise<void>;
 }
 
+/** The timeout of a request that `remote: true` sends to the in-memory server. */
+const REMOTE_TIMEOUT_MS = 10_000;
+
 /**
  * A test application; `testKit.app(...)` creates and starts it.
  * @internal
@@ -123,9 +133,7 @@ export class TestAppImpl implements TestApp {
     return this._logs;
   }
 
-  /**
-   *
-   */
+  /** Loads config, applies the overrides, attaches the in-memory providers and starts. */
   async start(): Promise<void> {
     if (this._options.captureLogs !== false) {
       this._logs = logger.$testCapture();
@@ -141,6 +149,9 @@ export class TestAppImpl implements TestApp {
       this._http = MemoryHttpProvider.create()
         .http(contextPath === undefined ? {} : { contextPath })
         .attach();
+    }
+    if (this._options.remote === true) {
+      await this._attachRemote();
     }
     await this._options.setup?.();
     await this._lifecycle.start();
@@ -192,6 +203,82 @@ export class TestAppImpl implements TestApp {
       this._lifecycle.$testReset();
     }
     await testResets.$testRun();
+  }
+
+  private async _attachRemote(): Promise<void> {
+    const server = this._http;
+    if (server === undefined) {
+      throw new DeveloperError(
+        'leyyo.test.remote-without-http',
+        'remote: true sends the requests to the in-memory HTTP server; leave `http` on',
+      );
+    }
+    const { MemoryHttpClientProvider } = await import('@leyyo/http');
+    MemoryHttpClientProvider.create()
+      .client({ timeoutMs: REMOTE_TIMEOUT_MS })
+      .handle(async (request) => {
+        const reply = await this._replyOf(await server.inject(this._requestOf(request)));
+        // The server routes HEAD as GET; the client gets no body for it.
+        return request.method === 'HEAD' ? { ...reply, body: new Uint8Array() } : reply;
+      })
+      .attach();
+  }
+
+  /** An outgoing request as a request of the in-memory server: the path and query of its URL. */
+  private _requestOf(request: HttpClientRequest): InjectedRequest {
+    const url = new URL(request.url);
+    const type = this._headerOf(request.headers, 'content-type') ?? '';
+    const text =
+      request.body === undefined || request.body.length === 0
+        ? undefined
+        : new TextDecoder().decode(request.body);
+    const method = request.method === 'HEAD' ? 'GET' : request.method;
+    if (method === 'OPTIONS') {
+      throw new DeveloperError(
+        'leyyo.test.remote-method',
+        'The in-memory server has no OPTIONS routes; remote: true cannot send one',
+        { url: request.url },
+      );
+    }
+    return {
+      method,
+      path: `${url.pathname}${url.search}`,
+      headers: request.headers,
+      ...(text === undefined
+        ? {}
+        : { body: type.includes('json') ? (JSON.parse(text) as unknown) : text }),
+    };
+  }
+
+  /** A reply of the in-memory server as the client gets it: headers in lowercase, bytes. */
+  private async _replyOf(reply: HttpReply): Promise<HttpClientReply> {
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(reply.headers)) {
+      headers[name.toLowerCase()] = typeof value === 'string' ? value : value.join(', ');
+    }
+    let text: string | undefined;
+    if (reply.stream !== undefined) {
+      headers['content-type'] = reply.stream.contentType;
+      text = '';
+      for await (const chunk of reply.stream.chunks) {
+        text += chunk;
+      }
+    } else if (reply.contentType !== undefined) {
+      headers['content-type'] = reply.contentType;
+      text = String(reply.body);
+    } else if (reply.body !== undefined) {
+      headers['content-type'] ??= 'application/json; charset=utf-8';
+      text = JSON.stringify(reply.body);
+    }
+    return {
+      status: reply.status,
+      headers,
+      body: text === undefined ? new Uint8Array() : new TextEncoder().encode(text),
+    };
+  }
+
+  private _headerOf(headers: Readonly<Record<string, string>>, name: string): string | undefined {
+    return Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
   }
 
   private _planOf(cls: AnyClass, member: string): HandlerPlan {
