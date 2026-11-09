@@ -216,7 +216,11 @@ export class TestAppImpl implements TestApp {
       throw new DeveloperError(
         'leyyo.test.http-off',
         'The test application has no HTTP server; install @leyyo/server and leave `http` on',
-        { path: request.path },
+        {
+          path: request.path,
+          hint: 'inject() sends the request to the in-memory HTTP server of @leyyo/server; the kit attaches it only when the test loaded @leyyo/server and http is not false.',
+          fix: "Install @leyyo/server as a dev dependency, import it in the test (import '@leyyo/server';) and leave http on (drop http: false), or use app.call(Controller, 'method', input) instead.",
+        },
       );
     }
     return this._http.inject(request);
@@ -251,6 +255,10 @@ export class TestAppImpl implements TestApp {
       throw new DeveloperError(
         'leyyo.test.remote-without-http',
         'remote: true sends the requests to the in-memory HTTP server; leave `http` on',
+        {
+          hint: "remote: true routes every outgoing request to the application's own in-memory HTTP server, so it needs that server.",
+          fix: 'Import @leyyo/server in the test and drop http: false: testKit.app({ remote: true }), or leave remote off.',
+        },
       );
     }
     const { MemoryHttpClientProvider } = await import('@leyyo/http');
@@ -277,7 +285,11 @@ export class TestAppImpl implements TestApp {
       throw new DeveloperError(
         'leyyo.test.remote-method',
         'The in-memory server has no OPTIONS routes; remote: true cannot send one',
-        { url: request.url },
+        {
+          url: request.url,
+          hint: 'The in-memory server answers only the routes of the controllers; it has no OPTIONS (CORS preflight) routes.',
+          fix: 'Send the request with another method in the test, or leave remote off and mock the remote with vitestKit.mockOf(...) for this call.',
+        },
       );
     }
     return {

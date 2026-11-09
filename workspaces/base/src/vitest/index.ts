@@ -71,6 +71,10 @@ class VitestKitImpl implements VitestKit {
         throw new DeveloperError(
           'leyyo.test.outside-test',
           'The application of useTestApp runs only inside the tests of its file',
+          {
+            hint: 'useTestApp starts the application in beforeAll (beforeEach with per: test) and stops it after; outside a test there is none.',
+            fix: "Call app() inside test(...) or a hook of the same file, not at the describe level:\nconst app = vitestKit.useTestApp({ ... });\ntest('[1.1.1] ...', async () => { await app().call(OrderController, 'get', { id: 'x' }); });",
+          },
         );
       }
       return app;
