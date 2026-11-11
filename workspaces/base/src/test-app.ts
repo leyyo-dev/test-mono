@@ -58,8 +58,8 @@ export interface TestAppOptions {
   /** Raw config values by key (`ORDERS_URL`), the only config source; no environment variables. */
   readonly config?: Readonly<Record<string, unknown>>;
   /**
-   * Settings values by FQN and field (`{ 'sales.OrderSettings': { limit: 5 } }`), loaded as a
-   * settings server over the packages' files, so they pass the types and validators of their
+   * Settings values by FQN and field (`{ 'sales.OrderSettings': { limit: 5 } }`), loaded with
+   * `settings.load({ values })` over the packages' files, so they pass the types and validators of their
    * `@Settings` classes.
    */
   readonly settings?: SettingsValues;
@@ -165,7 +165,7 @@ export class TestAppImpl implements TestApp {
     config.load({ sources: [configSource(this._options.config ?? {})] });
     const values = this._options.settings;
     if (values !== undefined) {
-      settings.useRemote({ name: 'test', load: () => Promise.resolve(values) });
+      settings.load({ values });
     }
     for (const item of this._options.overrides ?? []) {
       this.container.$testOverride(item.key, item.provider);
