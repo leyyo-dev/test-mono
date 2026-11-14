@@ -141,7 +141,7 @@ part of the target is left out (`bare`, `failOpen`, `health`, `inject`, `metrics
 
 ```ts
 import '@leyyo/app-infra';
-import { health, MetricsService } from '@leyyo/app-infra';
+import { health, metrics, MetricsService } from '@leyyo/app-infra';
 import { connections } from '@leyyo/core';
 import { dataSourceContractSuite } from '@leyyo/test/vitest';
 
@@ -167,6 +167,9 @@ dataSourceContractSuite(9, {
   reset: () => {
     connections.$testReset();
     health.$testReset();
+    // The host attaches the area's metrics to the shared service of @leyyo/app-infra; clear its
+    // names first, or the next attach fails with leyyo.infra.metrics.duplicate.
+    metrics.registry.clear();
     graphdbMetrics.$testReset();
   },
 });
