@@ -4,6 +4,8 @@ import {
   container,
   defineAslRules,
   Field,
+  HttpError,
+  InternalServerError,
   lifecycle,
   NotFoundError,
   Output,
@@ -127,6 +129,16 @@ describe('[1.2] testKit.errorOf', () => {
     expect(testKit.errorOf({ status: 200, headers: {}, body: {} })).toBeUndefined();
     expect(testKit.errorOf(new Error('boom'))?.message).toContain('boom');
     expect(testKit.errorOf('text')).toBeUndefined();
+  });
+
+  it('[1.2.2] a reply of 400 or more is a failure, also without an error body', () => {
+    const empty = testKit.errorOf({ status: 500, headers: {}, body: undefined });
+    expect(empty).toBeInstanceOf(InternalServerError);
+    expect(empty?.params).toMatchObject({ status: 500 });
+    expect(
+      testKit.errorOf({ status: 502, headers: {}, body: '<html>bad gateway</html>' }),
+    ).toBeInstanceOf(HttpError);
+    expect(testKit.errorOf({ status: 418, headers: {}, body: {} })).toBeInstanceOf(HttpError);
   });
 });
 

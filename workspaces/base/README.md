@@ -54,7 +54,9 @@ describe('[1.1] orders', () => {
     loaded `@leyyo/server`, `{ contextPath }` for the first path segment, `false` for none.
   - `remote: true`: every outgoing request (`HttpClient`, the remotes) goes to the application's
     own in-memory server through `MemoryHttpClientProvider` of `@leyyo/http`, so a remote of the
-    service calls the service itself; needs `http`.
+    service calls the service itself; needs `http`. A call ends at its timeout or its signal,
+    also while the server has not answered or its stream does not end (`GatewayTimeoutError`
+    for the timeout); a JSON body that does not parse reaches the server as text.
   - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
     too (`HttpServerHost`). Without it the application uses the global ones, as in production.
   - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default.
@@ -63,10 +65,31 @@ describe('[1.1] orders', () => {
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
   never throws: an error result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
   `inCall(fn)` (runs `fn` as a call, so call-scoped instances get `complete`, `fail` and `release`),
-  `logs`, `stop()`.
+  `logs`, `stop()` (it puts every state back, also when the stop of the lifecycle fails).
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
-  its name) or of a thrown value, as its class; `undefined` for a success.
+  its name; the `HttpError` of its status when the body is no error, so an empty 500 fails
+  `toSucceed()` too) or of a thrown value, as its class; `undefined` for a success.
 - `testKit.reset()`: every reset registered in `testResets` of `@leyyo/core`.
+- `testKit.httpServer(handler)`: a fake HTTP server on `127.0.0.1` and a free port, for a client
+  under test. Every request is read (`method`, `url`, `path`, `query`, `headers`, `text`, and
+  `body` parsed as JSON, the text when it is no JSON) and kept in `server.requests`. The handler
+  answers `{ status, headers, body }` (text and bytes as they are, anything else as JSON), or
+  writes through `response` itself and answers nothing (a stream, a connection broken halfway); a
+  handler that throws is a 500 with its message. `server.url`, `server.close()` (ends the open
+  connections too).
+- `testKit.tempFolder(files)`: a new folder in the system's temp folder with the files in it
+  (`{ 'templates/order.html': '...' }`, text or bytes); `folder.path`, `folder.pathOf(file)`,
+  `folder.write(files)`, `folder.remove()`. A path that leaves the folder is refused
+  (`leyyo.test.file-outside`).
+
+```ts
+const server = await testKit.httpServer((request) =>
+  request.path === '/v1/chat' ? { body: { id: 'c1' } } : { status: 404 },
+);
+// ... the client under test calls server.url ...
+expect(server.requests[0]?.body).toMatchObject({ model: 'x' });
+await server.close();
+```
 
 ## `@leyyo/test/vitest`
 
@@ -75,7 +98,82 @@ Needs `vitest` (an optional peer dependency). Importing it adds the matchers to 
 - `vitestKit.useTestApp(options)`: starts the application before the file (`per: 'test'`: before
   every test) and stops it after; the returned function answers the running one.
 - `vitestKit.mockOf(Class)`: every method of the class and its parents as `vi.fn()`.
+- `vitestKit.httpServer(handler)`, `vitestKit.tempFolder(files)`: the helpers of `testKit`,
+  closed and removed when the test ends, also when it fails. Inside a test or a `beforeEach` only
+  (`leyyo.test.outside-test` elsewhere, before anything is made).
+- `vitestKit.useHttpServer(handler)`: one server for the tests of the file (or `describe`), started
+  before them and closed after; the returned function answers it.
 - `expect(outcome).toFailWith(ErrorClass, params?)`, `expect(outcome).toSucceed()`.
+
+With `per: 'file'` (the default) the tests of a file share one application: an `override(...)`
+and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.
+`mockOf` mocks the prototype methods; fields and accessors are not mocked.
+
+### `guardSuite(file, packageName, load)`
+
+The tests every package has for its guard (`src/guard.ts`, the first import of its `index.ts`):
+the package registers once per process, and a second copy fails at once with
+`leyyo.core.package.duplicate` naming it. It replaces the `guard.test.ts` written by hand:
+
+```ts
+import { guardSuite } from '@leyyo/test/vitest';
+
+guardSuite(2, '@leyyo/graphdb-neo4j', () => import('@leyyo/graphdb-neo4j'));
+// [2.1] one copy per process: [2.1.1] registered, [2.1.2] a second copy is refused
+```
+
+`load` imports the package from the test file, so it resolves as the test does (from the source
+inside its monorepo). The packages of the same repository that load again with it (its base, an
+area it builds on) are forgotten by the guard one by one, so no list of them is needed.
+
+### `dataSourceContractSuite(file, target)`
+
+The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
+drivers, usually the memory driver or a fake of the base package. Sections `[file.1]` to
+`[file.9]`: the pool (by name, `main`, not found, duplicate names), the setup (attached once,
+kebab-case names, `.optional()` once, required options), the host (opens and closes, a lost setup
+and a required connection that cannot open stop the start), only the application attaches
+(`prv.6.5`, `prv.6.6`), optional connections (the start goes on, calls fail fast, the connection
+comes back), health checks (non-critical, down, `required` and `usedBy`), the hooks of the area
+and of one connection (`opened`/`closed`, transports, override, `sourceHooks`, failing hooks), and
+the metrics (counted and timed by connection, nothing before they are attached). A section whose
+part of the target is left out (`bare`, `failOpen`, `health`, `inject`, `metrics`) is skipped.
+
+```ts
+import '@leyyo/app-infra';
+import { health, MetricsService } from '@leyyo/app-infra';
+import { connections } from '@leyyo/core';
+import { dataSourceContractSuite } from '@leyyo/test/vitest';
+
+dataSourceContractSuite(9, {
+  area: 'graphdb', // leyyo.graphdb.* keys, graphdb-<name> checks, graphdb.opened channels
+  tech: 'fake',
+  pool: graphs,
+  setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://' }),
+  bare: (name) => FakeDatabase.create(name),
+  host: () => new GraphHost(),
+  operate: (db) => db.execute('RETURN 1'),
+  unavailable: GraphUnavailableError,
+  failOpen: (db, isFailing) => {
+    db.failOpen = isFailing ? fakeLibraryError('unavailable', 'refused') : undefined;
+  },
+  health,
+  inject: (name) => InjectGraph(name),
+  metrics: {
+    service: () => new MetricsService(),
+    attach: (service) => graphdbMetrics.attach(service),
+    render: (service) => service.render(),
+  },
+  reset: () => {
+    connections.$testReset();
+    health.$testReset();
+    graphdbMetrics.$testReset();
+  },
+});
+```
+
+After every test the suite closes the hosts and connections it opened, then resets the pool,
+`sourceHooks`, `config` and the target's own `reset`.
 
 ## Databases and other areas
 

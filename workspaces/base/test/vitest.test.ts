@@ -65,4 +65,10 @@ describe('[2.3] mockOf and outside the tests', () => {
     expect(mock.find('a')).toBeUndefined();
     expect(Object.keys(mock).sort()).toEqual(['count', 'find']);
   });
+
+  it('[2.3.2] toSucceed fails on a reply of 400 or more, also one without an error body', () => {
+    expect({ status: 500, headers: {}, body: undefined }).not.toSucceed();
+    expect({ status: 503, headers: {}, body: 'down' }).not.toSucceed();
+    expect({ status: 200, headers: {}, body: {} }).toSucceed();
+  });
 });

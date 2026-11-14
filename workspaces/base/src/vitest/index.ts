@@ -1,12 +1,39 @@
 import '../guard.ts';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, vi, type Mocked } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  onTestFinished,
+  vi,
+  type Mocked,
+} from 'vitest';
 import { DeveloperError, type AnyClass, type BaseError } from '@leyyo/core';
+import type { TestHttpHandler, TestHttpServer } from '../http-server.ts';
 import type { TestApp, TestAppOptions } from '../test-app.ts';
+import type { TestFiles, TestFolder } from '../test-folder.ts';
 import { testKit } from '../test-kit.ts';
+
+export {
+  dataSourceContractSuite,
+  type DataSourceContractConnection,
+  type DataSourceContractHealth,
+  type DataSourceContractHost,
+  type DataSourceContractInject,
+  type DataSourceContractMetrics,
+  type DataSourceContractPool,
+  type DataSourceContractSetup,
+  type DataSourceContractTarget,
+} from './data-source-suite.ts';
+export { guardSuite } from './guard-suite.ts';
 
 /** How `useTestApp` runs the application in a test file. */
 export interface UseTestAppOptions extends TestAppOptions {
-  /** `file`: one application for the file (default); `test`: a new one for every test. */
+  /**
+   * `file`: one application for the file (default); `test`: a new one for every test. With `file`
+   * the tests share it: an `override(...)` and the captured `logs` of one test stay for the next.
+   */
   readonly per?: 'file' | 'test';
 }
 
@@ -42,10 +69,29 @@ export interface VitestKit {
    */
   useTestApp(options?: UseTestAppOptions): () => TestApp;
   /**
-   * An object of the type of `cls` whose methods (of the class and its parents) are `vi.fn()`
-   * mocks returning `undefined`; give it to `override` or `overrides`.
+   * An object of the type of `cls` whose prototype methods (of the class and its parents) are
+   * `vi.fn()` mocks returning `undefined`; give it to `override` or `overrides`. Members that live
+   * on the instance (fields, arrow functions in fields) and accessors are not mocked.
    */
   mockOf<T extends object>(cls: abstract new (...args: never[]) => T): Mocked<T>;
+  /**
+   * `testKit.httpServer(handler)`, closed when the test ends. Call it inside a test or a
+   * `beforeEach`; for one server of the whole file, `useHttpServer`.
+   * @throws {DeveloperError} `leyyo.test.outside-test` outside a test and `beforeEach`.
+   */
+  httpServer(handler: TestHttpHandler): Promise<TestHttpServer>;
+  /**
+   * Starts `testKit.httpServer(handler)` before the file and closes it after; the returned
+   * function answers the running server. Call it at the level of the file or a `describe`.
+   */
+  useHttpServer(handler: TestHttpHandler): () => TestHttpServer;
+  /**
+   * `testKit.tempFolder(files)`, removed when the test ends. Call it inside a test or a
+   * `beforeEach`.
+   * @throws {DeveloperError} `leyyo.test.outside-test` outside a test and `beforeEach`;
+   * `leyyo.test.file-outside` for a path that leaves the folder.
+   */
+  tempFolder(files?: TestFiles): TestFolder;
 }
 
 class VitestKitImpl implements VitestKit {
@@ -95,9 +141,72 @@ class VitestKitImpl implements VitestKit {
     }
     return mock as Mocked<T>;
   }
+
+  async httpServer(handler: TestHttpHandler): Promise<TestHttpServer> {
+    const made: { server?: TestHttpServer } = {};
+    this._afterTest('httpServer', () => made.server?.close());
+    made.server = await testKit.httpServer(handler);
+    return made.server;
+  }
+
+  useHttpServer(handler: TestHttpHandler): () => TestHttpServer {
+    let server: TestHttpServer | undefined;
+    beforeAll(async () => {
+      server = await testKit.httpServer(handler);
+    });
+    afterAll(async () => {
+      await server?.close();
+      server = undefined;
+    });
+    return () => {
+      if (server === undefined) {
+        throw new DeveloperError(
+          'leyyo.test.outside-test',
+          'The server of useHttpServer runs only inside the tests of its file',
+          {
+            hint: 'useHttpServer starts the server in beforeAll and closes it in afterAll; outside a test there is none.',
+            fix: "Call server() inside test(...) or a hook of the same file:\nconst server = vitestKit.useHttpServer(() => ({ body: {} }));\ntest('[1.1.1] ...', async () => { await fetch(server().url); });",
+          },
+        );
+      }
+      return server;
+    };
+  }
+
+  tempFolder(files: TestFiles = {}): TestFolder {
+    const made: { folder?: TestFolder } = {};
+    this._afterTest('tempFolder', () => {
+      made.folder?.remove();
+    });
+    made.folder = testKit.tempFolder(files);
+    return made.folder;
+  }
+
+  /**
+   * Runs `cleanup` when the current test ends; refused outside a test and `beforeEach`, before
+   * the helper makes anything that would stay behind.
+   */
+  private _afterTest(helper: string, cleanup: () => void | Promise<void>): void {
+    try {
+      onTestFinished(cleanup);
+    } catch {
+      throw new DeveloperError(
+        'leyyo.test.outside-test',
+        `vitestKit.${helper} runs inside a test or a beforeEach, where it is cleaned up after the test`,
+        {
+          helper,
+          hint: `vitestKit.${helper} removes what it made when the test ends; outside a test (in beforeAll, at the file level) there is no test to end.`,
+          fix: `Call vitestKit.${helper}(...) inside test(...) or beforeEach, or use testKit.${helper}(...) in beforeAll and clean it up in afterAll (vitestKit.useHttpServer does it for a server).`,
+        },
+      );
+    }
+  }
 }
 
-/** The Vitest helpers: `vitestKit.useTestApp(...)`, `vitestKit.mockOf(...)`. */
+/**
+ * The Vitest helpers: `vitestKit.useTestApp(...)`, `vitestKit.mockOf(...)`,
+ * `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`.
+ */
 export const vitestKit: VitestKit = new VitestKitImpl();
 
 const describeOutcome = (outcome: unknown): string => {

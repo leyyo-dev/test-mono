@@ -13,6 +13,11 @@ needs it.
   `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports `vitest`.
 - The kit never depends on an area (sql, cache, broker...). An area brings its own test helpers
   under its `/testing` export and registers its resets in `testResets`.
+- The shared suites of `@leyyo/test/vitest` (`guardSuite`, `dataSourceContractSuite`) know no area
+  either: the test gives them the package, or the pool, setups, host and parts of an area. Their
+  own tests run them against fakes in `test/fixtures/` (`fake-source.ts` is a small data source
+  area); `src/vitest/fixtures/attacher.ts` ships with the package as the stand-in package of the
+  attach-guard check.
 - A new package with a process-wide state registers its `$testReset` in `testResets` in the same
   file, right after the instance.
 - Inside this repository packages resolve to their source through the `@leyyo/test-mono`

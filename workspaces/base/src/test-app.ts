@@ -6,6 +6,7 @@ import {
   config,
   container as globalContainer,
   DeveloperError,
+  GatewayTimeoutError,
   Lifecycle,
   lifecycle as globalLifecycle,
   logger,
@@ -127,6 +128,16 @@ export interface TestApp {
   stop(): Promise<void>;
 }
 
+/** The limit of one call of `remote: true` (`TestAppImpl._limitOf`). */
+interface CallLimit {
+  /** Rejects when the request's signal aborts or its timeout passes. */
+  readonly aborted: Promise<never>;
+  /** The error a failed call ends with: a `GatewayTimeoutError` once the timeout passed. */
+  errorOf(e: unknown): unknown;
+  /** Stops listening to the request's signal. */
+  dispose(): void;
+}
+
 /** The timeout of a request that `remote: true` sends to the in-memory server. */
 const REMOTE_TIMEOUT_MS = 10_000;
 
@@ -239,14 +250,21 @@ export class TestAppImpl implements TestApp {
       return;
     }
     this._stopped = true;
-    const state = this._lifecycle.state;
-    if (state === 'running' || state === 'ready') {
-      await this._lifecycle.stop();
+    try {
+      const state = this._lifecycle.state;
+      if (state === 'running' || state === 'ready') {
+        await this._lifecycle.stop();
+      }
+    } finally {
+      // A stop that fails still puts every state back, so the next test starts clean.
+      try {
+        if (this._lifecycle !== globalLifecycle) {
+          this._lifecycle.$testReset();
+        }
+      } finally {
+        await testResets.$testRun();
+      }
     }
-    if (this._lifecycle !== globalLifecycle) {
-      this._lifecycle.$testReset();
-    }
-    await testResets.$testRun();
   }
 
   private async _attachRemote(): Promise<void> {
@@ -265,21 +283,37 @@ export class TestAppImpl implements TestApp {
     MemoryHttpClientProvider.create()
       .client({ timeoutMs: REMOTE_TIMEOUT_MS })
       .handle(async (request) => {
-        const reply = await this._replyOf(await server.inject(this._requestOf(request)));
-        // The server routes HEAD as GET; the client gets no body for it.
-        return request.method === 'HEAD' ? { ...reply, body: new Uint8Array() } : reply;
+        const limit = this._limitOf(request);
+        try {
+          const injected = await Promise.race([
+            this._requestOf(request, limit).then((r) => server.inject(r)),
+            limit.aborted,
+          ]);
+          const reply = await this._replyOf(injected, limit);
+          // The server routes HEAD as GET; the client gets no body for it.
+          return request.method === 'HEAD' ? { ...reply, body: new Uint8Array() } : reply;
+        } catch (e) {
+          throw limit.errorOf(e);
+        } finally {
+          limit.dispose();
+        }
       })
       .attach();
   }
 
-  /** An outgoing request as a request of the in-memory server: the path and query of its URL. */
-  private _requestOf(request: HttpClientRequest): InjectedRequest {
+  /**
+   * An outgoing request as a request of the in-memory server: the path and query of its URL; a
+   * streamed body (an upload) is read whole first.
+   */
+  private async _requestOf(request: HttpClientRequest, limit: CallLimit): Promise<InjectedRequest> {
     const url = new URL(request.url);
     const type = this._headerOf(request.headers, 'content-type') ?? '';
+    const body =
+      request.body === undefined || request.body instanceof Uint8Array
+        ? request.body
+        : await this._bytesOf(request.body, limit);
     const text =
-      request.body === undefined || request.body.length === 0
-        ? undefined
-        : new TextDecoder().decode(request.body);
+      body === undefined || body.length === 0 ? undefined : new TextDecoder().decode(body);
     const method = request.method === 'HEAD' ? 'GET' : request.method;
     if (method === 'OPTIONS') {
       throw new DeveloperError(
@@ -296,26 +330,114 @@ export class TestAppImpl implements TestApp {
       method,
       path: `${url.pathname}${url.search}`,
       headers: request.headers,
-      ...(text === undefined
-        ? {}
-        : { body: type.includes('json') ? (JSON.parse(text) as unknown) : text }),
+      ...(text === undefined ? {} : { body: type.includes('json') ? this._jsonOf(text) : text }),
     };
   }
 
+  /**
+   * A JSON body as the server gets it: parsed, or the text as it is when it is no JSON, so the
+   * server answers it as a real one would (400) instead of the test failing in the kit.
+   */
+  private _jsonOf(text: string): unknown {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+
+  /**
+   * How long a call of `remote: true` may take: until the request's signal aborts or its timeout
+   * passes. `aborted` rejects then; `errorOf` turns a timeout into a `GatewayTimeoutError`.
+   */
+  private _limitOf(request: HttpClientRequest): CallLimit {
+    const deadline = AbortSignal.timeout(request.timeoutMs);
+    const signal =
+      request.signal === undefined ? deadline : AbortSignal.any([request.signal, deadline]);
+    let onAbort: () => void = () => undefined;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        reject(signal.reason as Error);
+      };
+      if (signal.aborted) {
+        onAbort();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    aborted.catch(() => undefined);
+    return {
+      aborted,
+      errorOf: (e) =>
+        deadline.aborted
+          ? new GatewayTimeoutError('The in-memory server did not answer in time', {
+              url: request.url,
+              timeoutMs: request.timeoutMs,
+            })
+          : e,
+      dispose: () => {
+        signal.removeEventListener('abort', onAbort);
+      },
+    };
+  }
+
+  /**
+   * The bytes of a streamed body (a reply's or an upload's), read until it ends or the call's
+   * limit passes; text chunks are encoded as UTF-8. The stream is stopped (`return()`) then, so a
+   * stream that never ends neither holds the call nor keeps running.
+   */
+  private async _bytesOf(
+    chunks: AsyncIterable<string | Uint8Array>,
+    limit: CallLimit,
+  ): Promise<Uint8Array> {
+    const iterator = chunks[Symbol.asyncIterator]();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const next = await Promise.race([iterator.next(), limit.aborted]);
+        if (next.done === true) {
+          return this._joinOf(parts, size);
+        }
+        const part =
+          typeof next.value === 'string' ? new TextEncoder().encode(next.value) : next.value;
+        parts.push(part);
+        size += part.length;
+      }
+    } catch (e) {
+      // Stops the handler's stream; a stream stuck in an await takes it at its next step.
+      void iterator.return?.().catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /** The parts of a body as one array of bytes. */
+  private _joinOf(parts: readonly Uint8Array[], size: number): Uint8Array {
+    const whole = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) {
+      whole.set(part, at);
+      at += part.length;
+    }
+    return whole;
+  }
+
   /** A reply of the in-memory server as the client gets it: headers in lowercase, bytes. */
-  private async _replyOf(reply: HttpReply): Promise<HttpClientReply> {
+  private async _replyOf(reply: HttpReply, limit: CallLimit): Promise<HttpClientReply> {
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(reply.headers)) {
       headers[name.toLowerCase()] = typeof value === 'string' ? value : value.join(', ');
     }
-    let text: string | undefined;
     if (reply.stream !== undefined) {
       headers['content-type'] = reply.stream.contentType;
-      text = '';
-      for await (const chunk of reply.stream.chunks) {
-        text += chunk;
-      }
-    } else if (reply.contentType !== undefined) {
+      return {
+        status: reply.status,
+        headers,
+        body: await this._bytesOf(reply.stream.chunks, limit),
+      };
+    }
+    let text: string | undefined;
+    if (reply.contentType !== undefined) {
       headers['content-type'] = reply.contentType;
       text = String(reply.body);
     } else if (reply.body !== undefined) {
