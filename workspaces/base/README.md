@@ -93,13 +93,14 @@ const server = await testKit.httpServer((request) =>
   request.path === '/v1/chat' ? { body: { id: 'c1' } } : { status: 404 },
 );
 // ... the client under test calls server.url ...
-expect(server.requests[0]?.body).toMatchObject({ model: 'x' });
+testMatch.like(server.requests[0]?.body, { model: 'x' }); // testMatch of @leyyo/core/testing
 await server.close();
 ```
 
 ## `@leyyo/test/vitest`
 
-Needs `vitest` (an optional peer dependency). Importing it adds the matchers to `expect`.
+Needs `vitest` (an optional peer dependency). Its shared suites define their tests with `test` and
+assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` or `expect`.
 
 - `vitestKit.useTestApp(options)`: starts the application before the file (`per: 'test'`: before
   every test) and stops it after; the returned function answers the running one.

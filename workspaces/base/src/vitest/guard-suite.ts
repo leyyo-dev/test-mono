@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { describe, test, vi } from 'vitest';
 import { packageGuard, type DeveloperError } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 
 /** The key of a second copy of a package (`packageGuard.register`). */
 const DUPLICATE = 'leyyo.core.package.duplicate';
@@ -36,17 +38,17 @@ class GuardSuite {
   define(id: string): void {
     const packageName = this._packageName;
     describe(`[${id}] one copy per process`, () => {
-      it(`[${id}.1] the key is set on globalThis under the shared symbol`, async () => {
+      test(`[${id}.1] the key is set on globalThis under the shared symbol`, async () => {
         await this._load();
         const key = Symbol.for(`${packageName}/registry`);
-        expect((globalThis as Record<symbol, unknown>)[key]).toBe(true);
-        expect(packageGuard.has(packageName)).toBe(true);
+        assert.equal((globalThis as Record<symbol, unknown>)[key], true);
+        assert.equal(packageGuard.has(packageName), true);
       });
 
-      it(`[${id}.2] importing the package again throws a duplicate-package error with its name`, async () => {
+      test(`[${id}.2] importing the package again throws a duplicate-package error with its name`, async () => {
         await this._load();
         const error = await this._loadAgain();
-        expect(error).toMatchObject({ code: DUPLICATE, params: { packageName } });
+        testMatch.like(error, { code: DUPLICATE, params: { packageName } });
       });
     });
   }

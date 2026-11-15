@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { afterEach, describe, test, vi } from 'vitest';
 import {
   config,
   Container,
@@ -15,6 +16,7 @@ import {
   type SourceHook,
   type SourceOpened,
 } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 import { attacherUrl, attachFromPackage } from './fixtures/attacher.ts';
 
 /** A connection of a data source area, as the contract sees it. */
@@ -228,23 +230,27 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _pool(id: string): void {
     const { area, pool } = this._target;
     describe(`[${id}] pool`, () => {
-      it(`[${id}.1] finds an attached connection by its name, \`main\` without one`, () => {
+      test(`[${id}.1] finds an attached connection by its name, \`main\` without one`, () => {
         const named = this._target.setup('reports').attach();
         const unnamed = this._target.setup().attach();
-        expect(unnamed.name).toBe('main');
-        expect(pool.get('reports')).toBe(named);
-        expect(pool.get()).toBe(unnamed);
-        expect(pool.find('other')).toBeUndefined();
-        expect(pool.list()).toEqual([named, unnamed]);
+        assert.equal(unnamed.name, 'main');
+        assert.equal(pool.get('reports'), named);
+        assert.equal(pool.get(), unnamed);
+        assert.equal(pool.find('other'), undefined);
+        assert.deepEqual(pool.list(), [named, unnamed]);
       });
 
-      it(`[${id}.2] get throws for a missing name`, () => {
-        expect(this._codeOf(() => pool.get('other'))).toBe(`leyyo.${area}.not-found`);
+      test(`[${id}.2] get throws for a missing name`, () => {
+        assert.equal(
+          this._codeOf(() => pool.get('other')),
+          `leyyo.${area}.not-found`,
+        );
       });
 
-      it(`[${id}.3] refuses a second connection of the same name`, () => {
+      test(`[${id}.3] refuses a second connection of the same name`, () => {
         this._target.setup('main').attach();
-        expect(this._codeOf(() => this._target.setup('main').attach())).toBe(
+        assert.equal(
+          this._codeOf(() => this._target.setup('main').attach()),
           `leyyo.${area}.duplicate-name`,
         );
       });
@@ -254,26 +260,34 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _setup(id: string): void {
     const { area, bare } = this._target;
     describe(`[${id}] setup`, () => {
-      it(`[${id}.1] a setup is attached once`, () => {
+      test(`[${id}.1] a setup is attached once`, () => {
         const setup = this._target.setup('once');
         setup.attach();
-        expect(this._codeOf(() => setup.attach())).toBe(`leyyo.${area}.attached`);
+        assert.equal(
+          this._codeOf(() => setup.attach()),
+          `leyyo.${area}.attached`,
+        );
       });
 
-      it(`[${id}.2] a name is kebab-case`, () => {
-        expect(this._codeOf(() => this._target.setup('Main').attach())).toBe(
+      test(`[${id}.2] a name is kebab-case`, () => {
+        assert.equal(
+          this._codeOf(() => this._target.setup('Main').attach()),
           `leyyo.${area}.invalid-name`,
         );
       });
 
-      it(`[${id}.3] .optional() is called once`, () => {
-        expect(this._codeOf(() => this._target.setup('twice').optional().optional())).toBe(
+      test(`[${id}.3] .optional() is called once`, () => {
+        assert.equal(
+          this._codeOf(() => this._target.setup('twice').optional().optional()),
           `leyyo.${area}.repeated-option`,
         );
       });
 
-      it.runIf(bare !== undefined)(`[${id}.4] the options are required`, () => {
-        expect(this._codeOf(() => bare?.('bare').attach())).toBe(`leyyo.${area}.missing-options`);
+      test.runIf(bare !== undefined)(`[${id}.4] the options are required`, () => {
+        assert.equal(
+          this._codeOf(() => bare?.('bare').attach()),
+          `leyyo.${area}.missing-options`,
+        );
       });
     });
   }
@@ -281,33 +295,33 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _host(id: string): void {
     const { bare, failOpen, unavailable } = this._target;
     describe(`[${id}] host`, () => {
-      it(`[${id}.1] opens every connection at bootstrap and closes them at shutdown`, async () => {
+      test(`[${id}.1] opens every connection at bootstrap and closes them at shutdown`, async () => {
         const one = this._target.setup('one').attach();
         const two = this._target.setup('two').attach();
         const host = this._target.host();
         this._onEnd(() => host.close());
         await host.connect();
-        expect([one.isConnected, two.isConnected]).toEqual([true, true]);
+        assert.deepEqual([one.isConnected, two.isConnected], [true, true]);
         await host.close();
-        expect([one.isConnected, two.isConnected]).toEqual([false, false]);
+        assert.deepEqual([one.isConnected, two.isConnected], [false, false]);
       });
 
-      it.runIf(bare !== undefined)(
+      test.runIf(bare !== undefined)(
         `[${id}.2] a setup left without attach() and its options stops the bootstrap`,
         async () => {
           bare?.('lost');
-          await expect(this._target.host().connect()).rejects.toThrow(DeveloperError);
+          await assert.rejects(this._target.host().connect(), DeveloperError);
         },
       );
 
-      it.runIf(failOpen !== undefined)(
+      test.runIf(failOpen !== undefined)(
         `[${id}.3] a required connection that cannot open stops the start`,
         async () => {
           const main = this._target.setup('main').attach();
           failOpen?.(main, true);
           const host = this._target.host();
           this._onEnd(() => host.close());
-          await expect(host.connect()).rejects.toBeInstanceOf(unavailable);
+          await assert.rejects(host.connect(), (e: unknown) => e instanceof unavailable);
         },
       );
     });
@@ -315,20 +329,22 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
 
   private _attachGuard(id: string): void {
     describe(`[${id}] only the application attaches (prv.6.5, prv.6.6)`, () => {
-      it(`[${id}.1] an attach while the container creates an instance is refused`, () => {
+      test(`[${id}.1] an attach while the container creates an instance is refused`, () => {
         const setup = (): C => this._target.setup('in-ctor').attach();
         @Injectable()
         class Opener {
           readonly opened = setup();
         }
-        expect(this._codeOf(() => new Container().get(Opener))).toBe(
+        assert.equal(
+          this._codeOf(() => new Container().get(Opener)),
           'leyyo.core.pool.attach-in-construction',
         );
       });
 
-      it(`[${id}.2] an attach from the code of another package is refused`, () => {
+      test(`[${id}.2] an attach from the code of another package is refused`, () => {
         packageGuard.register(ATTACHER, attacherUrl);
-        expect(this._codeOf(() => attachFromPackage(this._target.setup('from-lib')))).toBe(
+        assert.equal(
+          this._codeOf(() => attachFromPackage(this._target.setup('from-lib'))),
           'leyyo.core.pool.attach-from-package',
         );
       });
@@ -338,20 +354,20 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _optional(id: string): void {
     const { failOpen, unavailable } = this._target;
     describe.runIf(failOpen !== undefined)(`[${id}] optional connections`, () => {
-      it(`[${id}.1] one that cannot open lets the start go on, fails fast and comes back`, async () => {
+      test(`[${id}.1] one that cannot open lets the start go on, fails fast and comes back`, async () => {
         vi.useFakeTimers();
         const spare = this._target.setup('spare').optional().attach();
         failOpen?.(spare, true);
         const host = this._target.host();
         this._onEnd(() => host.close());
         await host.connect();
-        await expect(this._target.operate(spare)).rejects.toBeInstanceOf(unavailable);
+        await assert.rejects(this._target.operate(spare), (e: unknown) => e instanceof unavailable);
         failOpen?.(spare, false);
         await vi.advanceTimersByTimeAsync(this._target.reopenMs ?? 1000);
         await this._target.operate(spare);
       });
 
-      it(`[${id}.2] a required connection next to it still opens`, async () => {
+      test(`[${id}.2] a required connection next to it still opens`, async () => {
         vi.useFakeTimers();
         const main = this._target.setup('main').attach();
         const spare = this._target.setup('spare').optional().attach();
@@ -359,7 +375,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         const host = this._target.host();
         this._onEnd(() => host.close());
         await host.connect();
-        expect([main.isConnected, spare.isConnected]).toEqual([true, false]);
+        assert.deepEqual([main.isConnected, spare.isConnected], [true, false]);
         await this._target.operate(main);
       });
     });
@@ -368,19 +384,19 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _health(id: string): void {
     const { area, failOpen, health, inject } = this._target;
     describe.runIf(health !== undefined)(`[${id}] health checks`, () => {
-      it(`[${id}.1] every connection gets a non-critical check once @leyyo/app-infra is loaded`, async () => {
+      test(`[${id}.1] every connection gets a non-critical check once @leyyo/app-infra is loaded`, async () => {
         config.load({ sources: [EMPTY_CONFIG] });
         this._target.setup('main').attach();
         const host = this._target.host();
         this._onEnd(() => host.close());
         await host.connect();
-        expect(await this._componentOf(`${area}-main`)).toMatchObject({
+        testMatch.like(await this._componentOf(`${area}-main`), {
           status: 'UP',
           critical: false,
         });
       });
 
-      it.runIf(failOpen !== undefined)(
+      test.runIf(failOpen !== undefined)(
         `[${id}.2] an optional connection that cannot open is down, not critical and not required`,
         async () => {
           vi.useFakeTimers();
@@ -390,7 +406,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
           const host = this._target.host();
           this._onEnd(() => host.close());
           await host.connect();
-          expect(await this._componentOf(`${area}-spare`)).toMatchObject({
+          testMatch.like(await this._componentOf(`${area}-spare`), {
             status: 'DOWN',
             critical: false,
             required: false,
@@ -398,7 +414,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         },
       );
 
-      it.runIf(inject !== undefined)(
+      test.runIf(inject !== undefined)(
         `[${id}.3] the classes that inject a connection are its users`,
         async () => {
           config.load({ sources: [EMPTY_CONFIG] });
@@ -411,8 +427,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
           const host = this._target.host();
           this._onEnd(() => host.close());
           await host.connect();
-          expect(new UserRepo().connection.name).toBe('users');
-          expect(await this._componentOf(`${area}-users`)).toMatchObject({
+          assert.equal(new UserRepo().connection.name, 'users');
+          testMatch.like(await this._componentOf(`${area}-users`), {
             required: true,
             usedBy: ['UserRepo'],
           });
@@ -424,7 +440,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _areaHooks(id: string): void {
     const { area, pool, tech } = this._target;
     describe(`[${id}] hooks of the area`, () => {
-      it(`[${id}.1] a hook object gets opened and closed once, with the fields of the connection`, async () => {
+      test(`[${id}.1] a hook object gets opened and closed once, with the fields of the connection`, async () => {
         const opened: SourceOpened[] = [];
         const closed: SourceClosed[] = [];
         pool.hook({ opened: (e) => void opened.push(e), closed: (e) => void closed.push(e) });
@@ -432,33 +448,36 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.connect();
         await this._flush();
-        expect(opened).toHaveLength(1);
-        expect(opened[0]).toMatchObject({ area, tech, name: 'reports', omitted: [] });
-        expect(opened[0]?.sharedWith).toBeUndefined();
-        expect(Date.parse(opened[0]?.openedAt ?? '')).not.toBeNaN();
-        expect(closed).toHaveLength(0);
+        assert.equal(opened.length, 1);
+        testMatch.like(opened[0], { area, tech, name: 'reports', omitted: [] });
+        assert.equal(opened[0]?.sharedWith, undefined);
+        assert.ok(!Number.isNaN(Date.parse(opened[0]?.openedAt ?? '')));
+        assert.equal(closed.length, 0);
         await connection.close();
         await connection.close();
         await this._flush();
-        expect(closed).toHaveLength(1);
-        expect(closed[0]).toMatchObject({ area, tech, name: 'reports' });
-        expect(closed[0]?.openMs).toBeGreaterThanOrEqual(0);
-        expect(Date.parse(closed[0]?.closedAt ?? '')).not.toBeNaN();
+        assert.equal(closed.length, 1);
+        testMatch.like(closed[0], { area, tech, name: 'reports' });
+        assert.ok((closed[0]?.openMs ?? -1) >= 0);
+        assert.ok(!Number.isNaN(Date.parse(closed[0]?.closedAt ?? '')));
       });
 
-      it(`[${id}.2] a transport gets the events on ${area}.opened and ${area}.closed`, async () => {
+      test(`[${id}.2] a transport gets the events on ${area}.opened and ${area}.closed`, async () => {
         const sent: { channel: string; data: object }[] = [];
         pool.hook(this._recordingTransport(sent));
         const connection = this._target.setup().attach();
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect(sent.map((s) => s.channel)).toEqual([`${area}.opened`, `${area}.closed`]);
-        expect(sent[0]?.data).toMatchObject({ area, tech, name: 'main' });
-        expect(sent[1]?.data).toMatchObject({ area, tech, name: 'main' });
+        assert.deepEqual(
+          sent.map((s) => s.channel),
+          [`${area}.opened`, `${area}.closed`],
+        );
+        testMatch.like(sent[0]?.data, { area, tech, name: 'main' });
+        testMatch.like(sent[1]?.data, { area, tech, name: 'main' });
       });
 
-      it(`[${id}.3] without a hook nothing is built`, async () => {
+      test(`[${id}.3] without a hook nothing is built`, async () => {
         // Core asks the set whether a hook would take the event; nothing may be emitted.
         const original = Object.getOwnPropertyDescriptor(HookSet.prototype, '$leyyo');
         const emit = vi.fn();
@@ -472,10 +491,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect(emit).not.toHaveBeenCalled();
+        assert.equal(emit.mock.calls.length, 0);
       });
 
-      it(`[${id}.4] a failing hook or transport fails neither connect nor close`, async () => {
+      test(`[${id}.4] a failing hook or transport fails neither connect nor close`, async () => {
         pool.hook({
           opened: () => {
             throw new ServiceUnavailableError();
@@ -488,13 +507,13 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
           consume: () => Promise.resolve(() => Promise.resolve()),
         });
         const connection = this._target.setup().attach();
-        await expect(connection.connect()).resolves.toBeUndefined();
-        expect(connection.isConnected).toBe(true);
-        await expect(connection.close()).resolves.toBeUndefined();
+        await assert.doesNotReject(connection.connect());
+        assert.equal(connection.isConnected, true);
+        await assert.doesNotReject(connection.close());
         await this._flush();
       });
 
-      it(`[${id}.5] $testReset forgets the hooks`, async () => {
+      test(`[${id}.5] $testReset forgets the hooks`, async () => {
         const recorder = this._recordingHook();
         pool.hook(recorder.hook);
         pool.$testReset();
@@ -502,7 +521,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect(recorder.opened).toEqual([]);
+        assert.deepEqual(recorder.opened, []);
       });
     });
   }
@@ -510,7 +529,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _ownHooks(id: string): void {
     const { area, pool } = this._target;
     describe(`[${id}] hooks of one connection`, () => {
-      it(`[${id}.1] a connection with a hook of its own sends to it, not to the hook of the area`, async () => {
+      test(`[${id}.1] a connection with a hook of its own sends to it, not to the hook of the area`, async () => {
         const shared = this._recordingHook();
         const own = this._recordingHook();
         pool.hook(shared.hook);
@@ -518,11 +537,11 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect([own.opened, own.closed]).toEqual([['reports'], ['reports']]);
-        expect([shared.opened, shared.closed]).toEqual([[], []]);
+        assert.deepEqual([own.opened, own.closed], [['reports'], ['reports']]);
+        assert.deepEqual([shared.opened, shared.closed], [[], []]);
       });
 
-      it(`[${id}.2] another connection without hooks of its own still sends to the area`, async () => {
+      test(`[${id}.2] another connection without hooks of its own still sends to the area`, async () => {
         const shared = this._recordingHook();
         const own = this._recordingHook();
         pool.hook(shared.hook);
@@ -533,11 +552,11 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await reports.close();
         await main.close();
         await this._flush();
-        expect(own.opened).toEqual(['reports']);
-        expect(shared.opened).toEqual(['main']);
+        assert.deepEqual(own.opened, ['reports']);
+        assert.deepEqual(shared.opened, ['main']);
       });
 
-      it(`[${id}.3] a hook of the area with override takes the events and the own hook is skipped`, async () => {
+      test(`[${id}.3] a hook of the area with override takes the events and the own hook is skipped`, async () => {
         const overriding = this._recordingHook();
         const plain = this._recordingHook();
         const own = this._recordingHook();
@@ -547,12 +566,12 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect([overriding.opened, overriding.closed]).toEqual([['reports'], ['reports']]);
-        expect(plain.opened).toEqual([]);
-        expect([own.opened, own.closed]).toEqual([[], []]);
+        assert.deepEqual([overriding.opened, overriding.closed], [['reports'], ['reports']]);
+        assert.deepEqual(plain.opened, []);
+        assert.deepEqual([own.opened, own.closed], [[], []]);
       });
 
-      it(`[${id}.4] a hook of every data source reaches a connection of the area`, async () => {
+      test(`[${id}.4] a hook of every data source reaches a connection of the area`, async () => {
         const every = this._recordingHook();
         const sent: { channel: string; data: object }[] = [];
         sourceHooks.hook(every.hook);
@@ -561,25 +580,29 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect([every.opened, every.closed]).toEqual([['main'], ['main']]);
-        expect(sent.map((s) => s.channel)).toEqual([`${area}.opened`, `${area}.closed`]);
+        assert.deepEqual([every.opened, every.closed], [['main'], ['main']]);
+        assert.deepEqual(
+          sent.map((s) => s.channel),
+          [`${area}.opened`, `${area}.closed`],
+        );
       });
 
-      it(`[${id}.5] .hook(...) may be called several times; each hook gets the events`, async () => {
+      test(`[${id}.5] .hook(...) may be called several times; each hook gets the events`, async () => {
         const first = this._recordingHook();
         const second = this._recordingHook();
         const connection = this._target.setup().hook(first.hook).hook(second.hook).attach();
         await connection.connect();
         await connection.close();
         await this._flush();
-        expect(first.opened).toEqual(['main']);
-        expect(second.opened).toEqual(['main']);
+        assert.deepEqual(first.opened, ['main']);
+        assert.deepEqual(second.opened, ['main']);
       });
 
-      it(`[${id}.6] .hook(...) after attach is refused`, () => {
+      test(`[${id}.6] .hook(...) after attach is refused`, () => {
         const setup = this._target.setup();
         setup.attach();
-        expect(this._codeOf(() => setup.hook(this._recordingHook().hook))).toBe(
+        assert.equal(
+          this._codeOf(() => setup.hook(this._recordingHook().hook)),
           `leyyo.${area}.attached`,
         );
       });
@@ -589,7 +612,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _metrics(id: string): void {
     const { area, metrics } = this._target;
     describe.runIf(metrics !== undefined)(`[${id}] metrics`, () => {
-      it(`[${id}.1] operations are counted and timed, labelled by the connection, also when attached twice`, async () => {
+      test(`[${id}.1] operations are counted and timed, labelled by the connection, also when attached twice`, async () => {
         const kit = this._partOf(metrics, 'metrics');
         config.load({ sources: [EMPTY_CONFIG] });
         const service = kit.service();
@@ -601,11 +624,11 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         await this._target.operate(connection);
         const text = await kit.render(service);
         const labelled = `\\{[^}\\n]*connection="metered"[^}\\n]*\\}`;
-        expect(text).toMatch(new RegExp(`^${area}_\\w+_total${labelled} [1-9]`, 'm'));
-        expect(text).toMatch(new RegExp(`^${area}_\\w+_seconds_count${labelled} [1-9]`, 'm'));
+        assert.match(text, new RegExp(`^${area}_\\w+_total${labelled} [1-9]`, 'm'));
+        assert.match(text, new RegExp(`^${area}_\\w+_seconds_count${labelled} [1-9]`, 'm'));
       });
 
-      it(`[${id}.2] nothing is measured before the metrics are attached`, async () => {
+      test(`[${id}.2] nothing is measured before the metrics are attached`, async () => {
         const kit = this._partOf(metrics, 'metrics');
         const connection = this._target.setup('quiet').attach();
         this._onEnd(() => connection.close());
@@ -614,7 +637,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         config.load({ sources: [EMPTY_CONFIG] });
         const service = kit.service();
         kit.attach(service);
-        expect(await kit.render(service)).not.toContain('connection="quiet"');
+        assert.ok(!(await kit.render(service)).includes('connection="quiet"'));
       });
     });
   }
