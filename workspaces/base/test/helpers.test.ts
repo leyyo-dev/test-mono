@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { DeveloperError } from '@leyyo/core';
 import { testKit, type TestFolder, type TestHttpServer } from '@leyyo/test';
 import { vitestKit } from '@leyyo/test/vitest';
@@ -21,7 +23,7 @@ describe('[8.1] testKit.httpServer', () => {
     await server?.close();
   });
 
-  it('[8.1.1] answers with the reply of the handler and keeps the requests, bodies parsed', async () => {
+  test('[8.1.1] answers with the reply of the handler and keeps the requests, bodies parsed', async () => {
     server = await testKit.httpServer((request) =>
       request.path === '/v1/chat'
         ? { status: 201, headers: { 'x-trace': 't1' }, body: { echo: request.body } }
@@ -32,31 +34,34 @@ describe('[8.1] testKit.httpServer', () => {
       headers: { 'content-type': 'application/json', authorization: 'Bearer k' },
       body: JSON.stringify({ model: 'x' }),
     });
-    expect(reply.status).toBe(201);
-    expect(reply.headers.get('content-type')).toBe('application/json');
-    expect(reply.headers.get('x-trace')).toBe('t1');
-    expect(await reply.json()).toEqual({ echo: { model: 'x' } });
-    expect((await fetch(`${server.url}/other`)).status).toBe(404);
-    expect(server.requests.map((r) => [r.method, r.path, r.query.get('stream')])).toEqual([
-      ['POST', '/v1/chat', 'true'],
-      ['GET', '/other', null],
-    ]);
-    expect(server.requests[0]?.headers.authorization).toBe('Bearer k');
-    expect(server.requests[1]?.body).toBeUndefined();
+    assert.equal(reply.status, 201);
+    assert.equal(reply.headers.get('content-type'), 'application/json');
+    assert.equal(reply.headers.get('x-trace'), 't1');
+    testMatch.same(await reply.json(), { echo: { model: 'x' } });
+    assert.equal((await fetch(`${server.url}/other`)).status, 404);
+    testMatch.same(
+      server.requests.map((r) => [r.method, r.path, r.query.get('stream')]),
+      [
+        ['POST', '/v1/chat', 'true'],
+        ['GET', '/other', null],
+      ],
+    );
+    assert.equal(server.requests[0]?.headers.authorization, 'Bearer k');
+    assert.equal(server.requests[1]?.body, undefined);
   });
 
-  it('[8.1.2] text is sent as it is; a body that is no JSON reaches the handler as text', async () => {
+  test('[8.1.2] text is sent as it is; a body that is no JSON reaches the handler as text', async () => {
     server = await testKit.httpServer((request) => ({
       headers: { 'content-type': 'text/event-stream' },
       body: `data: ${String(request.body)}\n\n`,
     }));
     const reply = await fetch(server.url, { method: 'POST', body: 'not json' });
-    expect(reply.headers.get('content-type')).toBe('text/event-stream');
-    expect(await reply.text()).toBe('data: not json\n\n');
-    expect(server.requests[0]?.text).toBe('not json');
+    assert.equal(reply.headers.get('content-type'), 'text/event-stream');
+    assert.equal(await reply.text(), 'data: not json\n\n');
+    assert.equal(server.requests[0]?.text, 'not json');
   });
 
-  it('[8.1.3] a handler that throws is a 500 with its message; one that writes itself is left alone', async () => {
+  test('[8.1.3] a handler that throws is a 500 with its message; one that writes itself is left alone', async () => {
     server = await testKit.httpServer((request, response) => {
       if (request.path === '/raw') {
         response.writeHead(202);
@@ -66,13 +71,13 @@ describe('[8.1] testKit.httpServer', () => {
       throw new DeveloperError('test.down', 'the fake is down');
     });
     const failed = await fetch(`${server.url}/boom`);
-    expect(failed.status).toBe(500);
-    expect(await failed.text()).toBe('the fake is down');
+    assert.equal(failed.status, 500);
+    assert.equal(await failed.text(), 'the fake is down');
     const raw = await fetch(`${server.url}/raw`);
-    expect([raw.status, await raw.text()]).toEqual([202, 'raw']);
+    testMatch.same([raw.status, await raw.text()], [202, 'raw']);
   });
 
-  it('[8.1.4] close ends the open connections, stops the server and may be called twice', async () => {
+  test('[8.1.4] close ends the open connections, stops the server and may be called twice', async () => {
     server = await testKit.httpServer((_request, response) => {
       response.writeHead(200);
       response.write('partial');
@@ -84,8 +89,8 @@ describe('[8.1] testKit.httpServer', () => {
     );
     await server.close();
     await server.close();
-    expect(await reading).toBe('broken');
-    await expect(fetch(server.url)).rejects.toThrow();
+    assert.equal(await reading, 'broken');
+    await assert.rejects(fetch(server.url));
   });
 });
 
@@ -96,30 +101,35 @@ describe('[8.2] testKit.tempFolder', () => {
     folder?.remove();
   });
 
-  it('[8.2.1] writes the files, their folders created, and removes the folder', () => {
+  test('[8.2.1] writes the files, their folders created, and removes the folder', () => {
     folder = testKit.tempFolder({
       'templates/order.html': '<h1>{{id}}</h1>',
       'data.bin': new Uint8Array([1, 2]),
     });
-    expect(readFileSync(folder.pathOf('templates/order.html'), 'utf8')).toBe('<h1>{{id}}</h1>');
-    expect([...readFileSync(folder.pathOf('data.bin'))]).toEqual([1, 2]);
+    assert.equal(readFileSync(folder.pathOf('templates/order.html'), 'utf8'), '<h1>{{id}}</h1>');
+    testMatch.same([...readFileSync(folder.pathOf('data.bin'))], [1, 2]);
     folder.write({ 'templates/order.html': 'v2' });
-    expect(readFileSync(folder.pathOf('templates/order.html'), 'utf8')).toBe('v2');
+    assert.equal(readFileSync(folder.pathOf('templates/order.html'), 'utf8'), 'v2');
     folder.remove();
     folder.remove();
-    expect(existsSync(folder.path)).toBe(false);
+    assert.equal(existsSync(folder.path), false);
   });
 
-  it('[8.2.2] refuses a path that leaves the folder, and leaves nothing behind', () => {
+  test('[8.2.2] refuses a path that leaves the folder, and leaves nothing behind', () => {
     folder = testKit.tempFolder();
     const target = folder;
-    expect(
+    assert.equal(
       codeOf(() => {
         target.write({ '../escape.txt': 'x' });
       }),
-    ).toBe('leyyo.test.file-outside');
-    expect(codeOf(() => target.pathOf('/etc/hosts'))).toBe('leyyo.test.file-outside');
-    expect(codeOf(() => testKit.tempFolder({ '../escape.txt': 'x' }))).toBe(
+      'leyyo.test.file-outside',
+    );
+    assert.equal(
+      codeOf(() => target.pathOf('/etc/hosts')),
+      'leyyo.test.file-outside',
+    );
+    assert.equal(
+      codeOf(() => testKit.tempFolder({ '../escape.txt': 'x' })),
       'leyyo.test.file-outside',
     );
   });
@@ -134,20 +144,20 @@ describe('[8.3] vitestKit.httpServer and vitestKit.tempFolder clean up after the
     fromBeforeEach = vitestKit.tempFolder({ 'a.txt': 'a' });
   });
 
-  it('[8.3.1] made inside a test', async () => {
+  test('[8.3.1] made inside a test', async () => {
     const server = await vitestKit.httpServer(() => ({ body: { ok: true } }));
     const folder = vitestKit.tempFolder({ 'a.txt': 'a' });
     serverUrl = server.url;
     folderPath = folder.path;
-    expect(await (await fetch(server.url)).json()).toEqual({ ok: true });
-    expect(existsSync(folder.pathOf('a.txt'))).toBe(true);
-    expect(existsSync(fromBeforeEach?.pathOf('a.txt') ?? '')).toBe(true);
+    testMatch.same(await (await fetch(server.url)).json(), { ok: true });
+    assert.equal(existsSync(folder.pathOf('a.txt')), true);
+    assert.equal(existsSync(fromBeforeEach?.pathOf('a.txt') ?? ''), true);
   });
 
-  it('[8.3.2] are gone in the next test', async () => {
-    expect(serverUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    await expect(fetch(serverUrl)).rejects.toThrow();
-    expect(existsSync(folderPath)).toBe(false);
+  test('[8.3.2] are gone in the next test', async () => {
+    assert.match(serverUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
+    await assert.rejects(fetch(serverUrl));
+    assert.equal(existsSync(folderPath), false);
   });
 });
 
@@ -158,8 +168,8 @@ describe('[8.4] outside a test', () => {
     code = codeOf(() => vitestKit.tempFolder());
   });
 
-  it('[8.4.1] vitestKit.tempFolder is refused in beforeAll, where nothing would remove it', () => {
-    expect(code).toBe('leyyo.test.outside-test');
+  test('[8.4.1] vitestKit.tempFolder is refused in beforeAll, where nothing would remove it', () => {
+    assert.equal(code, 'leyyo.test.outside-test');
   });
 });
 
@@ -168,16 +178,16 @@ describe('[8.5] vitestKit.useHttpServer', () => {
   const server = vitestKit.useHttpServer(() => ({ body: { n: ++calls } }));
   const outside = codeOf(() => server());
 
-  it('[8.5.1] one server for the tests of the file', async () => {
-    expect(await (await fetch(server().url)).json()).toEqual({ n: 1 });
+  test('[8.5.1] one server for the tests of the file', async () => {
+    testMatch.same(await (await fetch(server().url)).json(), { n: 1 });
   });
 
-  it('[8.5.2] the same server in the next test', async () => {
-    expect(await (await fetch(server().url)).json()).toEqual({ n: 2 });
-    expect(server().requests).toHaveLength(2);
+  test('[8.5.2] the same server in the next test', async () => {
+    testMatch.same(await (await fetch(server().url)).json(), { n: 2 });
+    assert.equal(server().requests.length, 2);
   });
 
-  it('[8.5.3] outside the tests there is no server', () => {
-    expect(outside).toBe('leyyo.test.outside-test');
+  test('[8.5.3] outside the tests there is no server', () => {
+    assert.equal(outside, 'leyyo.test.outside-test');
   });
 });

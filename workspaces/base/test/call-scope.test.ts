@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { Field, Inject, Injectable, Output, type BaseError, type CallScoped } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller } from '@leyyo/server';
@@ -62,31 +64,32 @@ describe('[4.1] the call scope in tests', () => {
     events.length = 0;
   });
 
-  it('[4.1.1] an HTTP request has one ledger, completed and released after it', async () => {
+  test('[4.1.1] an HTTP request has one ledger, completed and released after it', async () => {
     app = await testKit.app();
     const reply = await app.inject({ method: 'GET', path: '/ledger' });
-    expect(reply.body).toEqual({ count: 2 });
-    expect(events).toEqual(['complete a,b', 'release']);
+    testMatch.same(reply.body, { count: 2 });
+    testMatch.same(events, ['complete a,b', 'release']);
     await app.inject({ method: 'GET', path: '/ledger' });
-    expect(events.slice(2)).toEqual(['complete a,b', 'release']);
+    testMatch.same(events.slice(2), ['complete a,b', 'release']);
   });
 
-  it('[4.1.2] call goes through the same ends', async () => {
+  test('[4.1.2] call goes through the same ends', async () => {
     app = await testKit.app();
-    expect(await app.call(LedgerController, 'write')).toMatchObject({ body: { count: 2 } });
-    expect(events).toEqual(['complete a,b', 'release']);
+    testMatch.like(await app.call(LedgerController, 'write'), { body: { count: 2 } });
+    testMatch.same(events, ['complete a,b', 'release']);
   });
 
-  it('[4.1.3] inCall tests a service without a handler; a failure runs fail', async () => {
+  test('[4.1.3] inCall tests a service without a handler; a failure runs fail', async () => {
     app = await testKit.app();
     const service = app.get(LedgerService);
-    expect(await app.inCall(() => service.record('x'))).toBe(1);
-    await expect(
+    assert.equal(await app.inCall(() => service.record('x')), 1);
+    await assert.rejects(
       app.inCall(() => {
         service.record('y');
         throw new Error('broken');
       }),
-    ).rejects.toMatchObject({ message: 'broken' });
-    expect(events).toEqual(['complete x', 'release', 'fail broken', 'release']);
+      testMatch.error({ message: 'broken' }),
+    );
+    testMatch.same(events, ['complete x', 'release', 'fail broken', 'release']);
   });
 });
