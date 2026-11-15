@@ -19,8 +19,9 @@ through the whole pipeline without a server, requests to an in-memory HTTP serve
 errors checked by their class, and one reset of every state of every package.
 
 ```ts
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
 import { NotFoundError } from '@leyyo/core';
+import { testKit } from '@leyyo/test';
 import { vitestKit } from '@leyyo/test/vitest';
 
 describe('[1.1] orders', () => {
@@ -30,12 +31,11 @@ describe('[1.1] orders', () => {
     overrides: [{ key: OrderRepo, provider: { useValue: repo } }],
   });
 
-  it('[1.1.1] a missing order is a 404', async () => {
+  test('[1.1.1] a missing order is a 404', async () => {
     repo.find.mockReturnValue(undefined);
-    expect(await app().call(OrderController, 'get', { id: 'x' })).toFailWith(NotFoundError, {
-      entity: 'order',
-    });
-    expect(await app().inject({ method: 'GET', path: '/orders/x' })).toFailWith(NotFoundError);
+    const result = await app().call(OrderController, 'get', { id: 'x' });
+    testKit.assertFailure(result, NotFoundError, { entity: 'order' });
+    testKit.assertFailure(await app().inject({ method: 'GET', path: '/orders/x' }), NotFoundError);
   });
 });
 ```
@@ -68,7 +68,11 @@ describe('[1.1] orders', () => {
   `logs`, `stop()` (it puts every state back, also when the stop of the lifecycle fails).
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
   its name; the `HttpError` of its status when the body is no error, so an empty 500 fails
-  `toSucceed()` too) or of a thrown value, as its class; `undefined` for a success.
+  `assertSuccess` too) or of a thrown value, as its class; `undefined` for a success.
+- `testKit.assertFailure(outcome, ErrorClass, params?)`: the outcome failed with an error of that
+  class (or of its name, when revived from a reply) whose params hold at least `params`;
+  `testKit.assertSuccess(outcome)`: it did not fail. Both throw the `AssertionError` of
+  `node:assert`, so they work under any runner.
 - `testKit.reset()`: every reset registered in `testResets` of `@leyyo/core`.
 - `testKit.httpServer(handler)`: a fake HTTP server on `127.0.0.1` and a free port, for a client
   under test. Every request is read (`method`, `url`, `path`, `query`, `headers`, `text`, and
@@ -103,7 +107,6 @@ Needs `vitest` (an optional peer dependency). Importing it adds the matchers to 
   (`leyyo.test.outside-test` elsewhere, before anything is made).
 - `vitestKit.useHttpServer(handler)`: one server for the tests of the file (or `describe`), started
   before them and closed after; the returned function answers it.
-- `expect(outcome).toFailWith(ErrorClass, params?)`, `expect(outcome).toSucceed()`.
 
 With `per: 'file'` (the default) the tests of a file share one application: an `override(...)`
 and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.

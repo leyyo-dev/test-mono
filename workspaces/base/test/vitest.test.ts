@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { AssertionError, strict as assert } from 'node:assert';
 import { lifecycle, NotFoundError } from '@leyyo/core';
+import { testKit } from '@leyyo/test';
 import { vitestKit } from '@leyyo/test/vitest';
 import { OrderController, OrderRepo } from './fixture.ts';
 
@@ -21,22 +23,26 @@ describe('[2.1] useTestApp, one application for the file', () => {
     overrides: [{ key: OrderRepo, provider: { useValue: repo } }],
   });
 
-  it('[2.1.1] the application runs inside the tests, with the mock in place', async () => {
-    expect(lifecycle.state).toBe('running');
+  test('[2.1.1] the application runs inside the tests, with the mock in place', async () => {
+    assert.equal(lifecycle.state, 'running');
     repo.find.mockReturnValue({ id: 'm1', total: 3, secret: 's' });
     const result = await app().call(OrderController, 'get', { id: 'm1' });
-    expect(result).toSucceed();
-    expect(repo.find.mock.calls).toEqual([['m1']]);
+    testKit.assertSuccess(result);
+    assert.deepEqual(repo.find.mock.calls, [['m1']]);
   });
 
-  it('[2.1.2] toFailWith checks the class and the params of a failed call and of a reply', async () => {
+  test('[2.1.2] assertFailure checks the class and the params of a failed call and of a reply', async () => {
     repo.find.mockReturnValue(undefined);
     const result = await app().call(OrderController, 'get', { id: 'x' });
-    expect(result).toFailWith(NotFoundError, { entity: 'order' });
-    expect(result).not.toFailWith(NotFoundError, { entity: 'user' });
-    expect(result).not.toSucceed();
+    testKit.assertFailure(result, NotFoundError, { entity: 'order' });
+    assert.throws(() => {
+      testKit.assertFailure(result, NotFoundError, { entity: 'user' });
+    }, AssertionError);
+    assert.throws(() => {
+      testKit.assertSuccess(result);
+    }, AssertionError);
     const reply = await app().inject({ method: 'GET', path: '/orders/x' });
-    expect(reply).toFailWith(NotFoundError);
+    testKit.assertFailure(reply, NotFoundError);
   });
 });
 
@@ -44,31 +50,47 @@ describe('[2.2] useTestApp, one application per test', () => {
   const app = vitestKit.useTestApp({ per: 'test', config: { ORDERS_CURRENCY: 'USD' } });
   let first: unknown;
 
-  it('[2.2.1] each test gets a running application', async () => {
+  test('[2.2.1] each test gets a running application', async () => {
     first = app();
-    expect(await app().call(OrderController, 'get', { id: 'o1' })).toMatchObject({
-      body: { currency: 'USD' },
-    });
+    const result = await app().call(OrderController, 'get', { id: 'o1' });
+    assert.ok(result.ok);
+    assert.equal((result.body as { currency?: unknown }).currency, 'USD');
   });
 
-  it('[2.2.2] the next test gets a new one', () => {
-    expect(app()).not.toBe(first);
-    expect(app().logs.some((r) => r.message === 'application started')).toBe(true);
+  test('[2.2.2] the next test gets a new one', () => {
+    assert.notEqual(app(), first);
+    assert.ok(app().logs.some((r) => r.message === 'application started'));
   });
 });
 
 describe('[2.3] mockOf and outside the tests', () => {
-  it('[2.3.1] mocks the methods of the class and its parents', () => {
+  test('[2.3.1] mocks the methods of the class and its parents', () => {
     const mock = vitestKit.mockOf(ChildRepo);
     mock.count.mockReturnValue(7);
-    expect(mock.count()).toBe(7);
-    expect(mock.find('a')).toBeUndefined();
-    expect(Object.keys(mock).sort()).toEqual(['count', 'find']);
+    assert.equal(mock.count(), 7);
+    assert.equal(mock.find('a'), undefined);
+    assert.deepEqual(Object.keys(mock).sort(), ['count', 'find']);
   });
 
-  it('[2.3.2] toSucceed fails on a reply of 400 or more, also one without an error body', () => {
-    expect({ status: 500, headers: {}, body: undefined }).not.toSucceed();
-    expect({ status: 503, headers: {}, body: 'down' }).not.toSucceed();
-    expect({ status: 200, headers: {}, body: {} }).toSucceed();
+  test('[2.3.2] assertSuccess fails on a reply of 400 or more, also one without an error body', () => {
+    assert.throws(() => {
+      testKit.assertSuccess({ status: 500, headers: {}, body: undefined });
+    }, AssertionError);
+    assert.throws(() => {
+      testKit.assertSuccess({ status: 503, headers: {}, body: 'down' });
+    }, AssertionError);
+    testKit.assertSuccess({ status: 200, headers: {}, body: {} });
+  });
+
+  test('[2.3.3] assertFailure fails on a success and on another class', () => {
+    assert.throws(
+      () => {
+        testKit.assertFailure({ status: 200, headers: {}, body: {} }, NotFoundError);
+      },
+      { name: 'AssertionError', message: /expected to fail with NotFoundError, got a success/ },
+    );
+    assert.throws(() => {
+      testKit.assertFailure({ status: 500, headers: {}, body: undefined }, NotFoundError);
+    }, AssertionError);
   });
 });

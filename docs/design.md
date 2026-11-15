@@ -25,8 +25,10 @@ repositories). A forgotten one leaked state into the next test.
    `@leyyo/app-infra`, and the assert and Zod validator of rule-mono, and the scheduler with its
    metrics.
 
-2. **Runner-neutral kit with a Vitest subpath**: `@leyyo/test` asserts nothing; `@leyyo/test/vitest`
-   adds `useTestApp`, `mockOf` and the matchers `toFailWith` and `toSucceed`.
+2. **Runner-neutral kit with a Vitest subpath**: `@leyyo/test` asserts in the `node:assert` way
+   (`testKit.assertFailure`, `testKit.assertSuccess` throw its `AssertionError`), so it works under
+   any runner; `@leyyo/test/vitest` adds `useTestApp` and `mockOf`. No `expect` matchers: tests
+   assert with `node:assert` (the leyyo `tst` rule).
 3. **Area helpers stay in their areas**: the kit never depends on sql, cache, broker...; each area
    keeps its memory driver and helpers under its `/testing` export. A heavy helper (a container
    runner) may become a workspace of its own in that area (`@leyyo/sql-test`).
@@ -52,5 +54,5 @@ repositories). A forgotten one leaked state into the next test.
 | One handler         | `new Controller(...)`, the pipeline skipped                   | `app.call(Controller, 'method', input)` through the whole pipeline      |
 | Databases           | none; each team builds its own                                | the memory drivers of the areas (`setup`)                               |
 | State between tests | a new module per test                                         | `stop()` runs every reset of every package                              |
-| Errors              | none                                                          | `errorOf`, `toFailWith(ErrorClass, params)`, by class (`err.1.1`)       |
+| Errors              | none                                                          | `errorOf`, `assertFailure(outcome, ErrorClass, params)`, by class       |
 | Logs                | none                                                          | `app.logs`                                                              |

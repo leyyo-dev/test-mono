@@ -4,12 +4,11 @@ import {
   afterEach,
   beforeAll,
   beforeEach,
-  expect,
   onTestFinished,
   vi,
   type Mocked,
 } from 'vitest';
-import { DeveloperError, type AnyClass, type BaseError } from '@leyyo/core';
+import { DeveloperError } from '@leyyo/core';
 import type { TestHttpHandler, TestHttpServer } from '../http-server.ts';
 import type { TestApp, TestAppOptions } from '../test-app.ts';
 import type { TestFiles, TestFolder } from '../test-folder.ts';
@@ -36,30 +35,6 @@ export interface UseTestAppOptions extends TestAppOptions {
    */
   readonly per?: 'file' | 'test';
 }
-
-/** The class of an error, for `toFailWith`. */
-type ErrorClassOf<E extends BaseError> = abstract new (...args: never[]) => E;
-
-/** The matchers of the test kit, added to `expect` when `@leyyo/test/vitest` is imported. */
-export interface TestKitMatchers<R = unknown> {
-  /**
-   * The outcome (a call result, an HTTP reply, a thrown error) failed with an error of
-   * `errorClass`, told apart by its class (or its name, for an error revived from a reply), with
-   * at least `params`.
-   */
-  toFailWith<E extends BaseError>(errorClass: ErrorClassOf<E>, params?: Record<string, unknown>): R;
-  /** The outcome is a successful call result or a reply below 400. */
-  toSucceed(): R;
-}
-
-/* eslint-disable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars -- the augmentation repeats the type parameters of vitest's Matchers */
-declare module 'vitest' {
-  interface Matchers<
-    R extends void | Promise<void> = void | Promise<void>,
-    T = unknown,
-  > extends TestKitMatchers<R> {}
-}
-/* eslint-enable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars */
 
 /** The Vitest helpers of the test kit. */
 export interface VitestKit {
@@ -208,36 +183,3 @@ class VitestKitImpl implements VitestKit {
  * `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`.
  */
 export const vitestKit: VitestKit = new VitestKitImpl();
-
-const describeOutcome = (outcome: unknown): string => {
-  const error = testKit.errorOf(outcome);
-  return error === undefined ? 'a success' : `${error.name} ${JSON.stringify(error.params)}`;
-};
-
-expect.extend({
-  toFailWith(
-    received: unknown,
-    errorClass: ErrorClassOf<BaseError> & AnyClass,
-    params?: Record<string, unknown>,
-  ) {
-    const error = testKit.errorOf(received);
-    const isClass =
-      error !== undefined && (error instanceof errorClass || error.name === errorClass.name);
-    const hasParams =
-      params === undefined ||
-      (error !== undefined && this.equals(error.params, expect.objectContaining(params)));
-    return {
-      pass: isClass && hasParams,
-      message: () =>
-        `expected ${this.isNot ? 'not ' : ''}to fail with ${errorClass.name}` +
-        `${params === undefined ? '' : ` ${JSON.stringify(params)}`}, got ${describeOutcome(received)}`,
-    };
-  },
-  toSucceed(received: unknown) {
-    return {
-      pass: testKit.errorOf(received) === undefined,
-      message: () =>
-        `expected ${this.isNot ? 'not ' : ''}to succeed, got ${describeOutcome(received)}`,
-    };
-  },
-});

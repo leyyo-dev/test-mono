@@ -9,6 +9,8 @@ import {
   type PublicError,
 } from '@leyyo/core';
 import type { HttpReply } from '@leyyo/server';
+import { AssertionError } from 'node:assert';
+import { isDeepStrictEqual } from 'node:util';
 import { TestHttpServerImpl, type TestHttpHandler, type TestHttpServer } from './http-server.ts';
 import { configSource, TestAppImpl, type TestApp, type TestAppOptions } from './test-app.ts';
 import { TestFolderImpl, type TestFiles, type TestFolder } from './test-folder.ts';
@@ -30,6 +32,22 @@ export interface TestKit {
    * (wrapped as a `BaseError` when native); `undefined` for a success.
    */
   errorOf(outcome: unknown): BaseError | undefined;
+  /**
+   * Asserts that `outcome` (as read by `errorOf`) failed with an error of `errorClass`, told apart
+   * by its class (or its name, for an error revived from a reply), whose params hold at least
+   * `params`, each compared deeply.
+   * @throws {AssertionError} of `node:assert` when it succeeded or failed otherwise.
+   */
+  assertFailure(
+    outcome: unknown,
+    errorClass: abstract new (...args: never[]) => BaseError,
+    params?: Readonly<Record<string, unknown>>,
+  ): void;
+  /**
+   * Asserts that `outcome` is a success: a successful call result, a reply below 400, or no error.
+   * @throws {AssertionError} of `node:assert` when `errorOf` finds an error in it.
+   */
+  assertSuccess(outcome: unknown): void;
   /** A config source of raw values by key, named `test`. */
   configSource(values: Readonly<Record<string, unknown>>): ConfigSource;
   /**
@@ -90,6 +108,43 @@ class TestKitImpl implements TestKit {
     return undefined;
   }
 
+  assertFailure(
+    outcome: unknown,
+    errorClass: abstract new (...args: never[]) => BaseError,
+    params?: Readonly<Record<string, unknown>>,
+  ): void {
+    const error = this.errorOf(outcome);
+    // A revived error is told apart by its name: its class may be another copy of the package.
+    const name = error?.name;
+    const isClass = error instanceof errorClass || (name !== undefined && name === errorClass.name);
+    const errorParams: Readonly<Record<string, unknown>> = error?.params ?? {};
+    const hasParams =
+      params === undefined ||
+      Object.entries(params).every(([key, value]) => isDeepStrictEqual(errorParams[key], value));
+    if (!isClass || !hasParams) {
+      throw new AssertionError({
+        message:
+          `expected to fail with ${errorClass.name}` +
+          `${params === undefined ? '' : ` ${JSON.stringify(params)}`}, got ${this._describe(error)}`,
+        actual: error,
+        expected: { name: errorClass.name, ...(params === undefined ? {} : { params }) },
+        operator: 'assertFailure',
+      });
+    }
+  }
+
+  assertSuccess(outcome: unknown): void {
+    const error = this.errorOf(outcome);
+    if (error !== undefined) {
+      throw new AssertionError({
+        message: `expected to succeed, got ${this._describe(error)}`,
+        actual: error,
+        expected: undefined,
+        operator: 'assertSuccess',
+      });
+    }
+  }
+
   configSource(values: Readonly<Record<string, unknown>>): ConfigSource {
     return configSource(values);
   }
@@ -102,6 +157,11 @@ class TestKitImpl implements TestKit {
 
   tempFolder(files: TestFiles = {}): TestFolder {
     return new TestFolderImpl(files);
+  }
+
+  /** An error, or a success, in a few words for a failure message. */
+  private _describe(error: BaseError | undefined): string {
+    return error === undefined ? 'a success' : `${error.name} ${JSON.stringify(error.params)}`;
   }
 
   private _failureOf(result: InvokeResult): BaseError | undefined {
@@ -119,6 +179,6 @@ class TestKitImpl implements TestKit {
 
 /**
  * The test kit: `testKit.app(...)`, `testKit.reset()`, `testKit.errorOf(...)`,
- * `testKit.httpServer(...)`, `testKit.tempFolder(...)`.
+ * `testKit.assertFailure(...)`, `testKit.assertSuccess(...)`, `testKit.httpServer(...)`, `testKit.tempFolder(...)`.
  */
 export const testKit: TestKit = new TestKitImpl();
