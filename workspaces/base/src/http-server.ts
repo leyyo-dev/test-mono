@@ -139,26 +139,38 @@ export class TestHttpServerImpl implements TestHttpServer {
   }
 
   private async _answer(request: TestHttpRequest, response: ServerResponse): Promise<void> {
-    let reply: TestHttpReply | undefined;
+    // Whatever the handler or its reply does, the request ends here: `_answer` runs as `void`, so a
+    // throw would be an unhandled rejection of the test run.
     try {
-      reply = await this._handler(request, response);
-    } catch (e) {
-      if (!response.headersSent) {
-        response.writeHead(500, { 'content-type': 'text/plain' });
+      const reply = await this._handler(request, response);
+      if (reply === undefined || response.writableEnded) {
+        return;
       }
-      response.end(e instanceof Error ? e.message : String(e));
+      const body = reply.body;
+      const isRaw = typeof body === 'string' || body instanceof Uint8Array;
+      const text = body === undefined ? undefined : isRaw ? body : JSON.stringify(body);
+      const headers: Record<string, string> = {
+        ...(body === undefined || isRaw ? {} : { 'content-type': 'application/json' }),
+        ...reply.headers,
+      };
+      if (response.headersSent) {
+        response.end(text);
+        return;
+      }
+      response.writeHead(reply.status ?? 200, headers);
+      response.end(text);
+    } catch (e) {
+      this._fail(response, e);
+    }
+  }
+
+  /** Answers 500 with the error's message, or cuts the response when its head went out. */
+  private _fail(response: ServerResponse, e: unknown): void {
+    if (response.headersSent) {
+      response.destroy();
       return;
     }
-    if (reply === undefined || response.writableEnded) {
-      return;
-    }
-    const body = reply.body;
-    const isRaw = typeof body === 'string' || body instanceof Uint8Array;
-    const headers: Record<string, string> = {
-      ...(body === undefined || isRaw ? {} : { 'content-type': 'application/json' }),
-      ...reply.headers,
-    };
-    response.writeHead(reply.status ?? 200, headers);
-    response.end(body === undefined ? undefined : isRaw ? body : JSON.stringify(body));
+    response.writeHead(500, { 'content-type': 'text/plain' });
+    response.end(e instanceof Error ? e.message : String(e));
   }
 }

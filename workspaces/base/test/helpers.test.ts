@@ -94,6 +94,22 @@ describe('[8.1] testKit.httpServer', () => {
     assert.equal(await reading, 'broken');
     await assert.rejects(fetch(server.url));
   });
+
+  test('[8.1.5] a reply that cannot be sent is a 500, or a cut answer after its head; never unhandled', async () => {
+    server = await testKit.httpServer((request, response) => {
+      if (request.path === '/headed') {
+        response.writeHead(200);
+        response.write('partial');
+        return { status: 201, body: { n: 1 } };
+      }
+      return request.path === '/status' ? { status: 1 } : { body: { n: 1n } };
+    });
+    assert.equal((await fetch(`${server.url}/status`)).status, 500);
+    assert.equal((await fetch(`${server.url}/bigint`)).status, 500);
+    const headed = await fetch(`${server.url}/headed`);
+    assert.equal(headed.status, 200);
+    assert.equal(await headed.text(), 'partial{"n":1}');
+  });
 });
 
 describe('[8.2] testKit.tempFolder', () => {
