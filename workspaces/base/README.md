@@ -85,6 +85,8 @@ describe('[1.1] orders', () => {
   (`{ 'templates/order.html': '...' }`, text or bytes); `folder.path`, `folder.pathOf(file)`,
   `folder.write(files)`, `folder.remove()`. A path that leaves the folder is refused
   (`leyyo.test.file-outside`).
+- `testKit.tempRoot(repo)`: the temp folders of a repository's tests (`leyyo-test-<repo>-XXXXXX`):
+  `prefix`, `create(outer)`, and `sweep(outer)`, which removes those left a day ago or earlier.
 
 ```ts
 const server = await testKit.httpServer((request) =>
@@ -107,6 +109,10 @@ Needs `vitest` (an optional peer dependency). Importing it adds the matchers to 
   (`leyyo.test.outside-test` elsewhere, before anything is made).
 - `vitestKit.useHttpServer(handler)`: one server for the tests of the file (or `describe`), started
   before them and closed after; the returned function answers it.
+- `vitestKit.useTempRoot(import.meta.url, env?)`, in a repository's `vitest.setup.ts`: every test
+  file gets a temp folder of its own as `os.tmpdir()`, removed with all it holds when the file
+  ends; the folders a run cut short left behind are swept first. `env` points variables to
+  folders inside it (`{ NODE_COMPILE_CACHE: 'node-compile-cache' }`).
 
 With `per: 'file'` (the default) the tests of a file share one application: an `override(...)`
 and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.

@@ -1,4 +1,8 @@
 import '../guard.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   afterAll,
   afterEach,
@@ -12,6 +16,7 @@ import { DeveloperError } from '@leyyo/core';
 import type { TestHttpHandler, TestHttpServer } from '../http-server.ts';
 import type { TestApp, TestAppOptions } from '../test-app.ts';
 import type { TestFiles, TestFolder } from '../test-folder.ts';
+import type { TestTempRoot } from '../test-temp-root.ts';
 import { testKit } from '../test-kit.ts';
 
 export {
@@ -67,6 +72,15 @@ export interface VitestKit {
    * `leyyo.test.file-outside` for a path that leaves the folder.
    */
   tempFolder(files?: TestFiles): TestFolder;
+  /**
+   * Gives every test file of the repository a temp folder of its own as `os.tmpdir()` (`TMPDIR`),
+   * removed with all it holds when the file ends: call it in the repository's `vitest.setup.ts`
+   * with `import.meta.url`, whose folder names the repository. The folders a run cut short left a
+   * day ago or earlier are swept first; nothing else of the machine's temp folder is touched. Each
+   * variable of `env` points to a folder of that name inside it while the file runs
+   * (`{ NODE_COMPILE_CACHE: 'node-compile-cache' }`).
+   */
+  useTempRoot(setupUrl: string, env?: Readonly<Record<string, string>>): TestTempRoot;
 }
 
 class VitestKitImpl implements VitestKit {
@@ -122,6 +136,30 @@ class VitestKitImpl implements VitestKit {
     this._afterTest('httpServer', () => made.server?.close());
     made.server = await testKit.httpServer(handler);
     return made.server;
+  }
+
+  useTempRoot(setupUrl: string, env: Readonly<Record<string, string>> = {}): TestTempRoot {
+    const root = testKit.tempRoot(path.basename(path.dirname(fileURLToPath(setupUrl))));
+    const outer = os.tmpdir();
+    root.sweep(outer);
+    const own = root.create(outer);
+    const before = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+    process.env['TMPDIR'] = own;
+    for (const [key, folder] of Object.entries(env)) {
+      process.env[key] = path.join(own, folder);
+    }
+    afterAll(() => {
+      process.env['TMPDIR'] = outer;
+      for (const [key, value] of before) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
+      fs.rmSync(own, { recursive: true, force: true });
+    });
+    return root;
   }
 
   useHttpServer(handler: TestHttpHandler): () => TestHttpServer {

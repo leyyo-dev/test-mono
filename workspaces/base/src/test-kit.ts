@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { TestHttpServerImpl, type TestHttpHandler, type TestHttpServer } from './http-server.ts';
 import { configSource, TestAppImpl, type TestApp, type TestAppOptions } from './test-app.ts';
 import { TestFolderImpl, type TestFiles, type TestFolder } from './test-folder.ts';
+import { TestTempRootImpl, type TestTempRoot } from './test-temp-root.ts';
 
 /** The entry of the test kit. */
 export interface TestKit {
@@ -63,6 +64,11 @@ export interface TestKit {
    * @throws {DeveloperError} `leyyo.test.file-outside` for a path that leaves the folder.
    */
   tempFolder(files?: TestFiles): TestFolder;
+  /**
+   * The temp folders of the tests of the repository `repo` (its folder name, `cli-mono`): its
+   * prefix, a fresh folder, and the sweep of those left behind. `vitestKit.useTempRoot` uses it.
+   */
+  tempRoot(repo: string): TestTempRoot;
 }
 
 class TestKitImpl implements TestKit {
@@ -159,6 +165,10 @@ class TestKitImpl implements TestKit {
     return new TestFolderImpl(files);
   }
 
+  tempRoot(repo: string): TestTempRoot {
+    return new TestTempRootImpl(repo);
+  }
+
   /** An error, or a success, in a few words for a failure message. */
   private _describe(error: BaseError | undefined): string {
     return error === undefined ? 'a success' : `${error.name} ${JSON.stringify(error.params)}`;
@@ -179,6 +189,7 @@ class TestKitImpl implements TestKit {
 
 /**
  * The test kit: `testKit.app(...)`, `testKit.reset()`, `testKit.errorOf(...)`,
- * `testKit.assertFailure(...)`, `testKit.assertSuccess(...)`, `testKit.httpServer(...)`, `testKit.tempFolder(...)`.
+ * `testKit.assertFailure(...)`, `testKit.assertSuccess(...)`, `testKit.httpServer(...)`, `testKit.tempFolder(...)`,
+ * `testKit.tempRoot(...)`.
  */
 export const testKit: TestKit = new TestKitImpl();

@@ -1,4 +1,9 @@
+import { vitestKit } from '@leyyo/test/vitest';
+
 // Test workers write nothing to stdout. The default log writer of leyyo/core writes there, and
 // Vitest captures only console output, not stdout; its own reports come from the main process,
 // so they are not affected. Tests of a writer give it a stream of their own.
 process.stdout.write = () => true;
+
+// Every test file runs in a temp folder of its own, removed when the file ends.
+vitestKit.useTempRoot(import.meta.url);

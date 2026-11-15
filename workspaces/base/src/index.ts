@@ -15,3 +15,4 @@ export type {
 } from './http-server.ts';
 export { testKit, type TestKit } from './test-kit.ts';
 export type { TestFiles, TestFolder } from './test-folder.ts';
+export type { TestTempRoot } from './test-temp-root.ts';

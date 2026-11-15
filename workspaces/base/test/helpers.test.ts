@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import fs, { existsSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
@@ -189,5 +191,35 @@ describe('[8.5] vitestKit.useHttpServer', () => {
 
   test('[8.5.3] outside the tests there is no server', () => {
     assert.equal(outside, 'leyyo.test.outside-test');
+  });
+});
+
+describe('[8.6] the temp folders of a repository', () => {
+  test('[8.6.1] each test file runs in a temp folder of its own, named after the repository', () => {
+    assert.ok(path.basename(os.tmpdir()).startsWith(testKit.tempRoot('test-mono').prefix));
+  });
+
+  test('[8.6.2] a run sweeps the folders of the repository left a day ago; the rest stay', () => {
+    const root = testKit.tempRoot('some-mono');
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'outer-'));
+    const old = path.join(outer, `${root.prefix}old`);
+    const fresh = path.join(outer, `${root.prefix}new`);
+    const other = path.join(outer, 'leyyo-test-other-mono-old');
+    const file = path.join(outer, `${root.prefix}file`);
+    for (const folder of [old, fresh, other]) {
+      fs.mkdirSync(path.join(folder, 'inner'), { recursive: true });
+    }
+    fs.writeFileSync(file, '');
+    const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60;
+    for (const item of [old, other, file]) {
+      fs.utimesSync(item, twoDaysAgo, twoDaysAgo);
+    }
+    testMatch.same(root.sweep(outer), [old]);
+    testMatch.same(
+      [old, fresh, other, file].map((p) => fs.existsSync(p)),
+      [false, true, true, true],
+    );
+    testMatch.same(root.sweep(path.join(outer, 'missing')), []);
+    assert.ok(path.basename(root.create(outer)).startsWith(root.prefix));
   });
 });
