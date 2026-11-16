@@ -119,6 +119,35 @@ With `per: 'file'` (the default) the tests of a file share one application: an `
 and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.
 `mockOf` mocks the prototype methods; fields and accessors are not mocked.
 
+### `vitestConditions.of(mode, sourceCondition)`
+
+The resolve conditions of a monorepo's root `vitest.shared.ts`: in `--mode dist` Vite's
+`defaultServerConditions`, so the packages of the repository load from their built `dist/`; in any
+other mode the repository's own source condition first, then the same list. Needs `vite` (an
+optional peer dependency, installed with `vitest`).
+
+`module` is left out of Vite's list: packages such as the AWS SDK point it at files Node cannot
+load (ES modules whose imports have no file extensions), and Node itself never reads it, so a test
+resolves a package as Node does when it runs. Every call answers a new array.
+
+```ts
+import { vitestConditions } from '@leyyo/test/vitest';
+
+export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defineConfig> {
+  return defineConfig(({ mode }): ViteUserConfig => {
+    const conditions = vitestConditions.of(mode, '@leyyo/broker-mono');
+    return {
+      resolve: { conditions },
+      ssr: { resolve: { conditions, externalConditions: conditions } },
+      // ...
+    };
+  });
+}
+```
+
+The config loads `@leyyo/test/vitest` from its build (Vite reads the config with Node's
+conditions), so `defaultServerConditions` no longer needs an import from `vite` there.
+
 ### `guardSuite(file, packageName, load)`
 
 The tests every package has for its guard (`src/guard.ts`, the first import of its `index.ts`):

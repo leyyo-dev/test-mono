@@ -9,8 +9,9 @@ needs it.
 
 - `@leyyo/core` comes from the registry; it is a peer dependency of every package, and a dev
   dependency for its own tests. The kit needs the version with `testResets`.
-- `@leyyo/server` and `vitest` are optional peer dependencies of `@leyyo/test`: the kit loads
-  `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports `vitest`.
+- `@leyyo/server`, `vitest` and `vite` are optional peer dependencies of `@leyyo/test`: the kit
+  loads `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports
+  `vitest` and `vite` (`vitestConditions` reads Vite's `defaultServerConditions`).
 - The kit never depends on an area (sql, cache, broker...). An area brings its own test helpers
   under its `/testing` export and registers its resets in `testResets`.
 - The shared suites of `@leyyo/test/vitest` (`guardSuite`, `dataSourceContractSuite`) know no area

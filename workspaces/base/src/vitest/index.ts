@@ -31,6 +31,7 @@ export {
   type DataSourceContractTarget,
 } from './data-source-suite.ts';
 export { guardSuite } from './guard-suite.ts';
+export { vitestConditions, type VitestConditions } from './vitest-conditions.ts';
 
 /** How `useTestApp` runs the application in a test file. */
 export interface UseTestAppOptions extends TestAppOptions {

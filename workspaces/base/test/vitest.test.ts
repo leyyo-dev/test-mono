@@ -2,7 +2,8 @@ import { describe, test } from 'vitest';
 import { AssertionError, strict as assert } from 'node:assert';
 import { lifecycle, NotFoundError } from '@leyyo/core';
 import { testKit } from '@leyyo/test';
-import { vitestKit } from '@leyyo/test/vitest';
+import { vitestConditions, vitestKit } from '@leyyo/test/vitest';
+import { defaultServerConditions } from 'vite';
 import { OrderController, OrderRepo } from './fixture.ts';
 
 class BaseRepo {
@@ -92,5 +93,35 @@ describe('[2.3] mockOf and outside the tests', () => {
     assert.throws(() => {
       testKit.assertFailure({ status: 500, headers: {}, body: undefined }, NotFoundError);
     }, AssertionError);
+  });
+});
+
+describe('[2.4] vitestConditions', () => {
+  const server = defaultServerConditions.filter((c) => c !== 'module');
+
+  test('[2.4.1] dist mode answers the server conditions of Vite without the source condition', () => {
+    assert.deepEqual(vitestConditions.of('dist', '@leyyo/x-mono'), server);
+  });
+
+  test('[2.4.2] any other mode adds the source condition to the server conditions', () => {
+    assert.deepEqual(vitestConditions.of('test', '@leyyo/x-mono'), ['@leyyo/x-mono', ...server]);
+    assert.deepEqual(vitestConditions.of('development', '@leyyo/x-mono'), [
+      '@leyyo/x-mono',
+      ...server,
+    ]);
+  });
+
+  test('[2.4.3] module is absent in both modes, though Vite lists it', () => {
+    assert.ok(defaultServerConditions.includes('module'));
+    assert.ok(!vitestConditions.of('dist', '@leyyo/x-mono').includes('module'));
+    assert.ok(!vitestConditions.of('test', '@leyyo/x-mono').includes('module'));
+  });
+
+  test('[2.4.4] the source condition comes first, and every call answers a new array', () => {
+    const conditions = vitestConditions.of('test', '@leyyo/x-mono');
+    assert.equal(conditions[0], '@leyyo/x-mono');
+    assert.equal(conditions.indexOf('@leyyo/x-mono'), conditions.lastIndexOf('@leyyo/x-mono'));
+    conditions.push('extra');
+    assert.ok(!vitestConditions.of('test', '@leyyo/x-mono').includes('extra'));
   });
 });

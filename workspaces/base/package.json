@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
@@ -61,6 +61,7 @@
     "@leyyo/core": "^2.0.0",
     "@leyyo/server": "^2.0.0",
     "vitest": "^5.0.5",
+    "vite": "^8.3.5",
     "@leyyo/http": "^2.0.0"
   },
   "peerDependenciesMeta": {
@@ -68,6 +69,9 @@
       "optional": true
     },
     "vitest": {
+      "optional": true
+    },
+    "vite": {
       "optional": true
     },
     "@leyyo/http": {
