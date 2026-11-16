@@ -4,19 +4,23 @@ import {
   config,
   Container,
   DeveloperError,
+  drainNeeds,
+  healthChecks,
   HookSet,
   Injectable,
+  metricFactory,
   packageGuard,
   ServiceUnavailableError,
   sourceHooks,
   type ConfigSource,
+  type HealthCheckSpec,
   type HookAddOptions,
   type HookTransport,
   type SourceClosed,
   type SourceHook,
   type SourceOpened,
 } from '@leyyo/core';
-import { testMatch } from '@leyyo/core/testing';
+import { testMatch, testTool, type RecordingInfra } from '@leyyo/core/testing';
 import { attacherUrl, attachFromPackage } from './fixtures/attacher.ts';
 
 /** A connection of a data source area, as the contract sees it. */
@@ -127,13 +131,33 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
   readonly reopenMs?: number;
   /**
    * The health checks; the test file imports `@leyyo/app-infra` (`import '@leyyo/app-infra'`), so
-   * the host registers them.
+   * the host registers them. Ignored when `infra` is given.
+   *
+   * Deprecated (no `@deprecated` tag yet, so the callers that still give it pass the lint): give
+   * `infra`; the area registers its checks through `healthChecks` of `@leyyo/core` and the suite
+   * reads them from the recorder of `@leyyo/core/testing`.
    */
   readonly health?: DataSourceContractHealth;
   /** The decorator that injects a connection: `(name) => InjectGraph(name)`. */
   readonly inject?: DataSourceContractInject<C>;
-  /** The metrics of the area. */
+  /**
+   * The metrics of the area. Ignored when `infra` is given.
+   *
+   * Deprecated (no `@deprecated` tag yet, so the callers that still give it pass the lint): give
+   * `infra`; the area creates its metrics through `metricFactory` of `@leyyo/core` and the suite
+   * reads them from the recorder of `@leyyo/core/testing`.
+   */
   readonly metrics?: DataSourceContractMetrics<S>;
+  /**
+   * Health and metrics through the contracts of `@leyyo/core` (`healthChecks`, `metricFactory`),
+   * read from the recorder of `@leyyo/core/testing` instead of `@leyyo/app-infra`: `true` lets the
+   * suite plug `testTool.infra()` itself, a function plugs the recorder it returns
+   * (`() => testTool.infra()`). It turns on the health and metrics sections in place of `health`
+   * and `metrics`. The suite resets `healthChecks`, `metricFactory` and `drainNeeds` after every
+   * test, after `reset`, so the area creates its metrics at their first use and its own reset
+   * forgets them.
+   */
+  readonly infra?: true | (() => RecordingInfra);
   /**
    * The resets of the area after every test, besides those of the suite (`pool.$testReset()`,
    * `sourceHooks`, `config`): `health.$testReset()`, `connections.$testReset()`,
@@ -199,6 +223,8 @@ export function dataSourceContractSuite<C extends DataSourceContractConnection, 
 class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   /** What a test opened and closes when it ends, also when it fails. */
   private readonly _closers: (() => Promise<void>)[] = [];
+  /** The recorder of the core contracts plugged in by the running test, with `infra`. */
+  private _recorder: RecordingInfra | undefined;
 
   constructor(private readonly _target: DataSourceContractTarget<C, S>) {}
 
@@ -214,6 +240,12 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
       config.$testReset();
       packageGuard.$testReset(ATTACHER);
       target.reset?.();
+      if (target.infra !== undefined) {
+        this._recorder = undefined;
+        healthChecks.$testReset();
+        metricFactory.$testReset();
+        drainNeeds.$testReset();
+      }
     });
     const id = (section: number): string => `${String(file)}.${String(section)}`;
     this._pool(id(1));
@@ -382,9 +414,12 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   }
 
   private _health(id: string): void {
-    const { area, failOpen, health, inject } = this._target;
-    describe.runIf(health !== undefined)(`[${id}] health checks`, () => {
-      test(`[${id}.1] every connection gets a non-critical check once @leyyo/app-infra is loaded`, async () => {
+    const { area, failOpen, inject } = this._target;
+    const isCore = this._target.infra !== undefined;
+    const loaded = isCore ? 'a health package is plugged in' : '@leyyo/app-infra is loaded';
+    describe.runIf(isCore || this._target.health !== undefined)(`[${id}] health checks`, () => {
+      test(`[${id}.1] every connection gets a non-critical check once ${loaded}`, async () => {
+        this._plugInfra();
         config.load({ sources: [EMPTY_CONFIG] });
         this._target.setup('main').attach();
         const host = this._target.host();
@@ -400,6 +435,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
         `[${id}.2] an optional connection that cannot open is down, not critical and not required`,
         async () => {
           vi.useFakeTimers();
+          this._plugInfra();
           config.load({ sources: [EMPTY_CONFIG] });
           const spare = this._target.setup('spare').optional().attach();
           failOpen?.(spare, true);
@@ -417,6 +453,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
       test.runIf(inject !== undefined)(
         `[${id}.3] the classes that inject a connection are its users`,
         async () => {
+          this._plugInfra();
           config.load({ sources: [EMPTY_CONFIG] });
           this._target.setup('users').attach();
           const decorate = this._partOf(inject, 'inject');
@@ -610,6 +647,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   }
 
   private _metrics(id: string): void {
+    if (this._target.infra !== undefined) {
+      this._coreMetrics(id);
+      return;
+    }
     const { area, metrics } = this._target;
     describe.runIf(metrics !== undefined)(`[${id}] metrics`, () => {
       test(`[${id}.1] operations are counted and timed, labelled by the connection, also when attached twice`, async () => {
@@ -642,6 +683,75 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
     });
   }
 
+  /** The metrics section with `infra`: the metrics of `metricFactory`, read from the recorder. */
+  private _coreMetrics(id: string): void {
+    const { area } = this._target;
+    describe(`[${id}] metrics`, () => {
+      test(`[${id}.1] operations are counted and timed through metricFactory, labelled by the connection`, async () => {
+        const recorder = this._partOf(this._plugInfra(), 'infra');
+        config.load({ sources: [EMPTY_CONFIG] });
+        const connection = this._target.setup('metered').attach();
+        this._onEnd(() => connection.close());
+        await connection.connect();
+        await this._target.operate(connection);
+        const counted = this._measuredOf(recorder, 'counter', 'inc', 'metered');
+        const timed = this._measuredOf(recorder, 'histogram', 'observe', 'metered');
+        assert.ok(
+          counted.some((n) => new RegExp(`^${area}_\\w+_total$`).test(n)),
+          `no ${area}_*_total counter labelled connection="metered": ${counted.join(', ')}`,
+        );
+        assert.ok(
+          timed.some((n) => new RegExp(`^${area}_\\w+_seconds$`).test(n)),
+          `no ${area}_*_seconds histogram labelled connection="metered": ${timed.join(', ')}`,
+        );
+      });
+
+      test(`[${id}.2] nothing is measured before a metrics package is plugged in`, async () => {
+        const connection = this._target.setup('quiet').attach();
+        this._onEnd(() => connection.close());
+        await connection.connect();
+        await this._target.operate(connection);
+        config.load({ sources: [EMPTY_CONFIG] });
+        const recorder = this._partOf(this._plugInfra(), 'infra');
+        const measured = [...recorder.metrics.values()].flatMap((m) =>
+          m.calls.filter((c) => c.labels['connection'] === 'quiet'),
+        );
+        assert.deepEqual(measured, []);
+      });
+    });
+  }
+
+  /**
+   * The names of the metrics of `kind` that took an `op` labelled by `connection` in the
+   * recorder.
+   */
+  private _measuredOf(
+    recorder: RecordingInfra,
+    kind: 'counter' | 'histogram',
+    op: 'inc' | 'observe',
+    connection: string,
+  ): string[] {
+    return [...recorder.metrics.values()]
+      .filter(
+        (m) =>
+          m.kind === kind &&
+          m.calls.some((c) => c.op === op && c.labels['connection'] === connection),
+      )
+      .map((m) => m.spec.name);
+  }
+
+  /**
+   * Plugs the recorder of `infra` into the core contracts, once per test, and answers it; does
+   * nothing without `infra`.
+   */
+  private _plugInfra(): RecordingInfra | undefined {
+    const infra = this._target.infra;
+    if (this._recorder === undefined && infra !== undefined) {
+      this._recorder = infra === true ? testTool.infra() : infra();
+    }
+    return this._recorder;
+  }
+
   /**
    * A part of the target a section needs; the section runs only when it is given
    * (`describe.runIf`), so a missing one is a mistake of the suite.
@@ -666,10 +776,41 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
     this._closers.push(close);
   }
 
-  /** The check of `name` in the health report. */
+  /**
+   * The check of `name` in the health report: of `health`, or with `infra` the check the area
+   * registered in `healthChecks`, run once and read as `@leyyo/app-infra` reports it.
+   */
   private async _componentOf(name: string): Promise<unknown> {
-    const report = await this._partOf(this._target.health, 'health').check();
-    return report.components[name];
+    if (this._target.infra === undefined) {
+      const report = await this._partOf(this._target.health, 'health').check();
+      return report.components[name];
+    }
+    const check = this._partOf(this._plugInfra(), 'infra').checks.get(name);
+    return check === undefined ? undefined : this._run(check);
+  }
+
+  /**
+   * Runs a check registered in `healthChecks`: `UP` when it resolves (or the status it resolves
+   * with), `DOWN` when it throws; `critical`, `required` and `usedBy` from its spec and its
+   * connection.
+   */
+  private async _run(check: HealthCheckSpec): Promise<Record<string, unknown>> {
+    let status = 'UP';
+    try {
+      const result = await check.check(new AbortController().signal);
+      if (typeof result === 'object' && result !== null && 'status' in result) {
+        status = String(result.status);
+      }
+    } catch {
+      status = 'DOWN';
+    }
+    const component: Record<string, unknown> = { status, critical: check.critical ?? true };
+    const connection = check.connection;
+    if (connection !== undefined) {
+      component['required'] = connection.isRequired;
+      component['usedBy'] = [...connection.users];
+    }
+    return component;
   }
 
   /** The key of a developer error thrown by `call`; `undefined` for anything else. */
