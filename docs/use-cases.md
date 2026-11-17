@@ -1,0 +1,194 @@
+# Use cases
+
+The reasons behind features, written down when they were decided, so the examples, the tutorials
+and the getting-started guide (Phase 6 of leyyo/common-mono's `docs/todo.md`) can tell the story
+behind each API. One section per feature: the situation, what NestJS does, what Leyyo offers and
+what it brings. The decisions themselves are in `docs/design.md`.
+
+## A test application from the test's own values (2026-11-08)
+
+**Situation.** A test needs the service started with a few config values, one repository replaced
+by a mock, and its log lines at hand, and nothing from the developer's environment variables.
+
+**In NestJS.** `Test.createTestingModule({ imports, providers }).overrideProvider(X).useValue(...)`
+builds the module graph for the test, and works well; config still reads `process.env` unless the
+test replaces `ConfigService`, mocks need `useMocker` with a package such as `@golevelup/ts-jest`,
+and logs are not captured.
+
+**What Leyyo offers.** `testKit.app({ config, settings, overrides, setup })` builds and starts the
+application with the given values as its only config source, settings checked by their
+`@Settings` classes, providers replaced before the start and the memory drivers of the areas
+attached in `setup`; `app.logs` holds the captured lines. `vitestKit.useTestApp` starts it before
+the file and stops it after; `vitestKit.mockOf(Class)` mocks every method.
+
+```ts
+const repo = vitestKit.mockOf(OrderRepo);
+const app = vitestKit.useTestApp({
+  config: { ORDERS_CURRENCY: 'TRY' },
+  overrides: [{ key: OrderRepo, provider: { useValue: repo } }],
+  setup: () => {
+    SqlSqlite.create().configure({ file: ':memory:' }).attach();
+  },
+});
+```
+
+**What it brings.**
+
+- No module list to repeat in every test: there are no modules.
+- A test never depends on the machine's environment.
+- Databases, caches and brokers in memory through the areas' own drivers, no containers.
+
+## A handler called through the whole pipeline, without a server
+
+**Situation.** A test wants to call `OrderController.get` and see what a client would see:
+middleware, input validation, the output cast and the error answer, but without a port.
+
+**In NestJS.** Unit tests call `new Controller(...)` directly and skip guards, pipes and
+interceptors; e2e tests start a real server and use supertest. Nothing runs the pipeline without
+HTTP.
+
+**What Leyyo offers.** `app.call(Controller, 'method', input)` runs a handler through the whole
+pipeline in a context of its own and never throws: it answers the result or the error result.
+`app.inCall(fn)` runs code as a call, so call-scoped instances get `complete`, `fail` and
+`release`.
+
+```ts
+const result = await app().call(OrderController, 'get', { id: 'x' });
+testKit.assertFailure(result, NotFoundError, { entity: 'order' });
+```
+
+**What it brings.**
+
+- A unit test sees the same validation, middleware and output whitelist as production.
+- Transport-neutral: the same call tests a handler served over HTTP, WebSocket or a broker.
+
+## The HTTP contract tested from both ends, in memory (2026-11-08)
+
+**Situation.** A service has a contract, its controller and a remote client other services use.
+The test should prove that the client and the server agree, without ports.
+
+**In NestJS.** Fastify's `inject` answers without a network, and works as well as Leyyo's for the
+server side; a client of the service is tested against a mock or a real server.
+
+**What Leyyo offers.** `app.inject({ method, path, query, headers, body })` sends to the in-memory
+HTTP server with the same routes and pipeline. With `remote: true` every outgoing request of the
+application (`HttpClient`, the remotes) goes to its own in-memory server, so the service's remote
+calls the service itself.
+
+```ts
+const app = await testKit.app({ remote: true });
+const order = await app.get(OrderRemote).one({ orderId: 7 }); // through the client, into the server
+testKit.assertFailure(await app.inject({ method: 'GET', path: '/orders/x' }), NotFoundError);
+```
+
+**What it brings.**
+
+- A change on one side of the contract that the other does not follow fails a test.
+- Timeouts and signals behave as over the network (`GatewayTimeoutError` for a timeout).
+
+## One reset for every package (2026-11-08)
+
+**Situation.** Tests share a process. A registry, a pool, a config or a metric left by one test
+changes the next, and before the kit a test ended with six to eight hand-written `$testReset`
+calls, about 70 across the repositories; a forgotten one leaked.
+
+**In NestJS.** Every test builds a new module graph, which isolates providers better than Leyyo
+does; global state outside the container is the developer's concern.
+
+**What Leyyo offers.** Every package registers the reset of its process-wide state in
+`testResets` of `@leyyo/core` when it loads; `stop()` of a test application, or `testKit.reset()`,
+runs them all, the last registered first, and throws the failures together.
+
+```ts
+testResets.register('com.acme.orders.cache', () => orderCache.$testReset()); // in the package
+await app.stop(); // in the test: every reset of every package
+```
+
+**What it brings.**
+
+- A test never needs to know which packages keep state.
+- A package whose state leaks is fixed once, in the package, never in each test.
+
+**Why it is shaped this way.** The core keeps about 50 module-level singletons; whether a test
+may get its own container and registry is an open decision (leyyo/common-mono todo [112]). Until
+then the resets are the one way, and Nest's per-test module isolates better.
+
+## Errors asserted by their class
+
+**Situation.** A test expects "order not found" from a call, whether it threw, returned an error
+result or came back as a 404 answer from the in-memory server.
+
+**In NestJS.** A test checks `response.status` and parses the body, or catches an exception and
+compares its message.
+
+**What Leyyo offers.** `testKit.errorOf(outcome)` gives the error of a failed call, of a reply of
+400 or more (revived by its name) or of a thrown value, as its class;
+`testKit.assertFailure(outcome, ErrorClass, params?)` checks the class and at least the given
+params. Both throw the `AssertionError` of `node:assert`, so they work under any runner.
+
+```ts
+testKit.assertFailure(result, NotFoundError, { entity: 'order' });
+testKit.assertSuccess(await app.inject({ method: 'GET', path: '/orders/7' }));
+```
+
+**What it brings.**
+
+- One assertion for every way a call can fail.
+- An empty 500 fails `assertSuccess` too, as the `HttpError` of its status.
+
+## Suites every package and every driver passes
+
+**Situation.** Thirty data-source drivers (SQL, document, graph, cache, broker...) must behave
+alike: the same pool, setup, optional connections, health checks, hooks and metrics. Every package
+must refuse a second copy of itself.
+
+**In NestJS.** Each module and each driver package is tested its own way; nothing checks that two
+database modules behave alike.
+
+**What Leyyo offers.** `dataSourceContractSuite(file, target)` of `@leyyo/test/vitest` runs the
+contract every data-source area keeps, through one of its drivers (usually the memory driver);
+`guardSuite(file, packageName, load)` gives every package the two tests of its guard.
+
+```ts
+guardSuite(2, '@leyyo/graphdb-neo4j', () => import('@leyyo/graphdb-neo4j'));
+
+dataSourceContractSuite(9, {
+  area: 'graphdb',
+  tech: 'fake',
+  pool: graphs,
+  setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://' }),
+  host: () => new GraphHost(),
+  operate: (db) => db.execute('RETURN 1'),
+  unavailable: GraphUnavailableError,
+  infra: true,
+  reset: () => connections.$testReset(),
+});
+```
+
+**What it brings.**
+
+- A new driver proves the shared contract in one call instead of copying hundreds of tests.
+- A change of the contract reaches every area through one suite.
+
+## Fake servers and temp folders that clean up after themselves
+
+**Situation.** A client package is tested against a fake HTTP server; a template test needs files
+on disk. A test that fails halfway leaves a port open or a folder behind.
+
+**In NestJS.** Teams use nock or msw for HTTP and `fs.mkdtemp` by hand.
+
+**What Leyyo offers.** `testKit.httpServer(handler)` starts a fake server on `127.0.0.1` and a free
+port that records every request; `testKit.tempFolder(files)` writes files into a new temp folder
+and refuses paths that leave it. The `vitestKit` versions close and remove them when the test ends,
+also when it fails; `vitestKit.useTempRoot` gives every test file its own temp folder.
+
+```ts
+const server = await vitestKit.httpServer((request) =>
+  request.path === '/v1/chat' ? { body: { id: 'c1' } } : { status: 404 },
+);
+```
+
+**What it brings.**
+
+- A real socket for the client under test, and the requests it sent to assert on.
+- No ports or folders left behind by a failed run.
