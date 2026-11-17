@@ -40,7 +40,7 @@ class LedgerService {
 }
 
 class CountDto {
-  @Field('integer') count!: number;
+  @Field('leyyo.core.Integer') count!: number;
 }
 
 @Controller({ path: '/ledger' })

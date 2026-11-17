@@ -15,17 +15,17 @@ import { Controller } from '@leyyo/server';
 
 @Config('test.fixture.Orders', { prefix: 'ORDERS' })
 class OrdersConfig {
-  @Field('text') currency = 'EUR';
+  @Field('leyyo.core.PlainText') currency = 'EUR';
 }
 
 export class OrderDto {
-  @Field('text') id!: string;
+  @Field('leyyo.core.PlainText') id!: string;
   @Field('number') total!: number;
-  @Field('text') currency!: string;
+  @Field('leyyo.core.PlainText') currency!: string;
 }
 
 export class OrderParams {
-  @Path() @Field('text') id!: string;
+  @Path() @Field('leyyo.core.PlainText') id!: string;
 }
 
 @Injectable()
