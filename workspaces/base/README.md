@@ -175,9 +175,8 @@ and a required connection that cannot open stop the start), only the application
 (`prv.6.5`, `prv.6.6`), optional connections (the start goes on, calls fail fast, the connection
 comes back), health checks (non-critical, down, `required` and `usedBy`), the hooks of the area
 and of one connection (`opened`/`closed`, transports, override, `sourceHooks`, failing hooks), and
-the metrics (counted and timed by connection, nothing before they are attached). A section whose
-part of the target is left out (`bare`, `failOpen`, `inject`, and `infra` or `health` /
-`metrics`) is skipped.
+the metrics (counted and timed by connection, nothing before a metrics package is plugged in). A
+section whose part of the target is left out (`bare`, `failOpen`, `inject`, `infra`) is skipped.
 
 An area registers its health checks and creates its metrics through the contracts of
 `@leyyo/core` (`healthChecks`, `metricFactory`), never through `@leyyo/app-infra`. Its test gives
@@ -221,46 +220,6 @@ dataSourceContractSuite(9, {
 - After every test, after `reset`, the suite resets `healthChecks`, `metricFactory` and
   `drainNeeds`. So an area creates its metrics at their first use (not at import) and its own
   `$testReset` forgets them, or they would stay unbound after the first test.
-- `infra` wins over `health` and `metrics`.
-
-`health` and `metrics` are deprecated: they read `@leyyo/app-infra` (`health.check()`,
-`new MetricsService()`) and stay until every area has moved to the core contracts:
-
-```ts
-import '@leyyo/app-infra';
-import { health, metrics, MetricsService } from '@leyyo/app-infra';
-import { connections } from '@leyyo/core';
-import { dataSourceContractSuite } from '@leyyo/test/vitest';
-
-dataSourceContractSuite(9, {
-  area: 'graphdb', // leyyo.graphdb.* keys, graphdb-<name> checks, graphdb.opened channels
-  tech: 'fake',
-  pool: graphs,
-  setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://' }),
-  bare: (name) => FakeDatabase.create(name),
-  host: () => new GraphHost(),
-  operate: (db) => db.execute('RETURN 1'),
-  unavailable: GraphUnavailableError,
-  failOpen: (db, isFailing) => {
-    db.failOpen = isFailing ? fakeLibraryError('unavailable', 'refused') : undefined;
-  },
-  health,
-  inject: (name) => InjectGraph(name),
-  metrics: {
-    service: () => new MetricsService(),
-    attach: (service) => graphdbMetrics.attach(service),
-    render: (service) => service.render(),
-  },
-  reset: () => {
-    connections.$testReset();
-    health.$testReset();
-    // The host attaches the area's metrics to the shared service of @leyyo/app-infra; clear its
-    // names first, or the next attach fails with leyyo.infra.metrics.duplicate.
-    metrics.registry.clear();
-    graphdbMetrics.$testReset();
-  },
-});
-```
 
 After every test the suite closes the hosts and connections it opened, then resets the pool,
 `sourceHooks`, `config` and the target's own `reset` (and with `infra` the three contracts of the

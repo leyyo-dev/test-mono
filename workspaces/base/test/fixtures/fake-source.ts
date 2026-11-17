@@ -1,9 +1,8 @@
 // A data source area of its own, kept small, for the tests of `dataSourceContractSuite`: a pool,
 // setups, a host with optional connections and health checks, hooks, an inject decorator and
 // metrics, built like the areas build theirs. Its folder is registered as a package, so its
-// frames are the area's when the attach guard looks for the caller. Its health and metrics go two
-// ways: to `fakeHealth` / `fakeMetrics` (the old options of the suite), and with a host made with
-// `{ core: true }` to `healthChecks` / `metricFactory` of the core (the `infra` option).
+// frames are the area's when the attach guard looks for the caller. Its health checks and metrics
+// go to `healthChecks` / `metricFactory` of the core (the `infra` option of the suite).
 import {
   attachGuard,
   DeveloperError,
@@ -29,82 +28,6 @@ packageGuard.register(OWNER, import.meta.url);
 
 /** The hooks of the area. */
 const fakeHooks = new HookSet<SourceHook>(AREA, OWNER);
-
-/** A health check of the fake host. */
-interface FakeCheck {
-  readonly required: boolean;
-  readonly usedBy: () => readonly string[];
-  readonly isUp: () => boolean;
-}
-
-/** The checks the fake host registers, read like `health.check()` of `@leyyo/app-infra`. */
-class FakeHealth {
-  private readonly _checks = new Map<string, FakeCheck>();
-
-  register(name: string, check: FakeCheck): void {
-    this._checks.set(name, check);
-  }
-
-  check(): Promise<{ components: Record<string, unknown> }> {
-    const components: Record<string, unknown> = {};
-    for (const [name, check] of this._checks) {
-      components[name] = {
-        status: check.isUp() ? 'UP' : 'DOWN',
-        critical: false,
-        required: check.required,
-        usedBy: [...check.usedBy()],
-      };
-    }
-    return Promise.resolve({ components });
-  }
-
-  $testReset(): void {
-    this._checks.clear();
-  }
-}
-
-/** The health checks of the fake area. */
-export const fakeHealth = new FakeHealth();
-
-/** A metrics service: counters rendered as exposition text. */
-export class FakeMetricsService {
-  readonly counters = new Map<string, number>();
-
-  render(): Promise<string> {
-    const lines = [...this.counters].map(([key, value]) => `${key} ${String(value)}`);
-    return Promise.resolve(lines.join('\n'));
-  }
-}
-
-/** The metrics of the fake area; nothing is counted before they are attached. */
-class FakeMetrics {
-  private _service: FakeMetricsService | undefined;
-
-  attach(service: FakeMetricsService): void {
-    this._service = service;
-  }
-
-  count(connection: string, op: string): void {
-    const service = this._service;
-    if (service === undefined) {
-      return;
-    }
-    const labels = `connection="${connection}",op="${op}"`;
-    for (const key of [
-      `fake_operations_total{${labels},result="ok"}`,
-      `fake_operation_duration_seconds_count{${labels}}`,
-    ]) {
-      service.counters.set(key, (service.counters.get(key) ?? 0) + 1);
-    }
-  }
-
-  $testReset(): void {
-    this._service = undefined;
-  }
-}
-
-/** The metrics of the fake area. */
-export const fakeMetrics = new FakeMetrics();
 
 /** The metrics of the fake area through `metricFactory`, created at their first use. */
 class FakeCoreMetrics {
@@ -163,7 +86,6 @@ export class FakeSource {
     }
     this._isConnected = true;
     this._openedAt = Date.now();
-    fakeMetrics.count(this.name, 'connect');
     fakeCoreMetrics.count(this.name, 'connect');
     sourceHookTool.opened(fakeHooks, {
       area: AREA,
@@ -199,7 +121,6 @@ export class FakeSource {
         new ServiceUnavailableError('The fake connection is down', { name: this.name }),
       );
     }
-    fakeMetrics.count(this.name, 'query');
     fakeCoreMetrics.count(this.name, 'query');
     return Promise.resolve(1);
   }
@@ -349,26 +270,16 @@ export class FakeSourceSetup {
 
 /**
  * Opens the fake connections at bootstrap; an optional one is tried again every second. Its health
- * checks go to `fakeHealth`, or with `{ core: true }` to `healthChecks` of the core.
+ * checks go to `healthChecks` of the core.
  */
 export class FakeSourceHost {
   private readonly _timers = new Set<NodeJS.Timeout>();
-
-  constructor(private readonly _options: { readonly core?: boolean } = {}) {}
 
   async connect(): Promise<void> {
     fakeSources.verify();
     await Promise.all(fakeSources.list().map((s) => this._open(s)));
     for (const source of fakeSources.list()) {
-      if (this._options.core === true) {
-        this._registerCore(source);
-        continue;
-      }
-      fakeHealth.register(`fake-${source.name}`, {
-        required: !source.isOptional,
-        usedBy: () => fakeSources.usersOf(source.name),
-        isUp: () => source.isConnected,
-      });
+      this._register(source);
     }
   }
 
@@ -381,7 +292,7 @@ export class FakeSourceHost {
   }
 
   /** A non-critical check of `source` in `healthChecks`, with its connection. */
-  private _registerCore(source: FakeSource): void {
+  private _register(source: FakeSource): void {
     const connection: Connection = {
       area: AREA,
       name: source.name,

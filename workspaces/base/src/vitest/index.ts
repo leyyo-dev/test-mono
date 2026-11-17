@@ -22,10 +22,8 @@ import { testKit } from '../test-kit.ts';
 export {
   dataSourceContractSuite,
   type DataSourceContractConnection,
-  type DataSourceContractHealth,
   type DataSourceContractHost,
   type DataSourceContractInject,
-  type DataSourceContractMetrics,
   type DataSourceContractPool,
   type DataSourceContractSetup,
   type DataSourceContractTarget,

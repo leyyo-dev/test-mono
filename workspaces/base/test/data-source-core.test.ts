@@ -16,7 +16,7 @@ dataSourceContractSuite(11, {
   pool: fakeSources,
   setup: (name) => FakeSourceSetup.create(name).configure({}),
   bare: (name) => FakeSourceSetup.create(name),
-  host: () => new FakeSourceHost({ core: true }),
+  host: () => new FakeSourceHost(),
   operate: (source) => source.query(),
   unavailable: ServiceUnavailableError,
   failOpen: (source, isFailing) => {

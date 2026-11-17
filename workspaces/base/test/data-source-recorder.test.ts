@@ -15,7 +15,7 @@ dataSourceContractSuite(12, {
   tech: 'memory',
   pool: fakeSources,
   setup: (name) => FakeSourceSetup.create(name).configure({}),
-  host: () => new FakeSourceHost({ core: true }),
+  host: () => new FakeSourceHost(),
   operate: (source) => source.query(),
   unavailable: ServiceUnavailableError,
   infra: () => testTool.infra(),

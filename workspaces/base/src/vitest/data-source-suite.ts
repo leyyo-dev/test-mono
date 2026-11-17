@@ -67,22 +67,6 @@ export interface DataSourceContractHost {
   close(): Promise<void>;
 }
 
-/** The checks of `@leyyo/app-infra` (`health`), as the contract reads them. */
-export interface DataSourceContractHealth {
-  /** Runs every check: `health.check()`. */
-  check(): Promise<{ readonly components: Readonly<Record<string, unknown>> }>;
-}
-
-/** The metrics of an area (`graphdbMetrics`) and a service that renders them. */
-export interface DataSourceContractMetrics<S> {
-  /** A new service: `new MetricsService()` of `@leyyo/app-infra`. */
-  service(): S;
-  /** Attaches the area's metrics to it: `graphdbMetrics.attach(service)`. */
-  attach(service: S): void;
-  /** Its exposition text: `service.render()`. */
-  render(service: S): Promise<string>;
-}
-
 /** The accessor decorator that injects a connection by its name (`InjectGraph(name)`). */
 export type DataSourceContractInject<C extends DataSourceContractConnection> = (
   name: string,
@@ -92,7 +76,7 @@ export type DataSourceContractInject<C extends DataSourceContractConnection> = (
 ) => ClassAccessorDecoratorResult<This, C>;
 
 /** What `dataSourceContractSuite` tests: an area of data sources and one driver of it. */
-export interface DataSourceContractTarget<C extends DataSourceContractConnection, S = unknown> {
+export interface DataSourceContractTarget<C extends DataSourceContractConnection> {
   /**
    * The area: the keys of its developer errors (`leyyo.{area}.not-found`), its health checks
    * (`{area}-{name}`), its hook channels (`{area}.opened`) and the prefix of its metrics.
@@ -129,39 +113,20 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
    * milliseconds; 1000 by default (`connections` of `@leyyo/core`).
    */
   readonly reopenMs?: number;
-  /**
-   * The health checks; the test file imports `@leyyo/app-infra` (`import '@leyyo/app-infra'`), so
-   * the host registers them. Ignored when `infra` is given.
-   *
-   * Deprecated (no `@deprecated` tag yet, so the callers that still give it pass the lint): give
-   * `infra`; the area registers its checks through `healthChecks` of `@leyyo/core` and the suite
-   * reads them from the recorder of `@leyyo/core/testing`.
-   */
-  readonly health?: DataSourceContractHealth;
   /** The decorator that injects a connection: `(name) => InjectGraph(name)`. */
   readonly inject?: DataSourceContractInject<C>;
   /**
-   * The metrics of the area. Ignored when `infra` is given.
-   *
-   * Deprecated (no `@deprecated` tag yet, so the callers that still give it pass the lint): give
-   * `infra`; the area creates its metrics through `metricFactory` of `@leyyo/core` and the suite
-   * reads them from the recorder of `@leyyo/core/testing`.
-   */
-  readonly metrics?: DataSourceContractMetrics<S>;
-  /**
    * Health and metrics through the contracts of `@leyyo/core` (`healthChecks`, `metricFactory`),
-   * read from the recorder of `@leyyo/core/testing` instead of `@leyyo/app-infra`: `true` lets the
-   * suite plug `testTool.infra()` itself, a function plugs the recorder it returns
-   * (`() => testTool.infra()`). It turns on the health and metrics sections in place of `health`
-   * and `metrics`. The suite resets `healthChecks`, `metricFactory` and `drainNeeds` after every
+   * read from the recorder of `@leyyo/core/testing`: `true` lets the suite plug `testTool.infra()`
+   * itself, a function plugs the recorder it returns (`() => testTool.infra()`). It turns on the
+   * health and metrics sections; without it they are skipped. The suite resets `healthChecks`, `metricFactory` and `drainNeeds` after every
    * test, after `reset`, so the area creates its metrics at their first use and its own reset
    * forgets them.
    */
   readonly infra?: true | (() => RecordingInfra);
   /**
    * The resets of the area after every test, besides those of the suite (`pool.$testReset()`,
-   * `sourceHooks`, `config`): `health.$testReset()`, `connections.$testReset()`,
-   * `graphdbMetrics.$testReset()`.
+   * `sourceHooks`, `config`): `connections.$testReset()`, `graphdbMetrics.$testReset()`.
    */
   reset?(): void;
 }
@@ -180,9 +145,7 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  * `[file.1]` to `[file.9]`, a section whose part of the target is left out is skipped:
  *
  * ```ts
- * import '@leyyo/app-infra';
  * import { connections } from '@leyyo/core';
- * import { health, MetricsService } from '@leyyo/app-infra';
  * import { dataSourceContractSuite } from '@leyyo/test/vitest';
  *
  * dataSourceContractSuite(9, {
@@ -197,36 +160,30 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  *   failOpen: (db, isFailing) => {
  *     db.failOpen = isFailing ? fakeLibraryError('unavailable', 'refused') : undefined;
  *   },
- *   health,
  *   inject: (name) => InjectGraph(name),
- *   metrics: {
- *     service: () => new MetricsService(),
- *     attach: (service) => graphdbMetrics.attach(service),
- *     render: (service) => service.render(),
- *   },
+ *   infra: true,
  *   reset: () => {
  *     connections.$testReset();
- *     health.$testReset();
  *     graphdbMetrics.$testReset();
  *   },
  * });
  * ```
  */
-export function dataSourceContractSuite<C extends DataSourceContractConnection, S>(
+export function dataSourceContractSuite<C extends DataSourceContractConnection>(
   file: number,
-  target: DataSourceContractTarget<C, S>,
+  target: DataSourceContractTarget<C>,
 ): void {
   new DataSourceContractSuite(target).define(file);
 }
 
 /** The tests of `dataSourceContractSuite` for one target. */
-class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
+class DataSourceContractSuite<C extends DataSourceContractConnection> {
   /** What a test opened and closes when it ends, also when it fails. */
   private readonly _closers: (() => Promise<void>)[] = [];
   /** The recorder of the core contracts plugged in by the running test, with `infra`. */
   private _recorder: RecordingInfra | undefined;
 
-  constructor(private readonly _target: DataSourceContractTarget<C, S>) {}
+  constructor(private readonly _target: DataSourceContractTarget<C>) {}
 
   /** Defines the sections `[file.1]` to `[file.9]`. */
   define(file: number): void {
@@ -416,9 +373,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   private _health(id: string): void {
     const { area, failOpen, inject } = this._target;
     const isCore = this._target.infra !== undefined;
-    const loaded = isCore ? 'a health package is plugged in' : '@leyyo/app-infra is loaded';
-    describe.runIf(isCore || this._target.health !== undefined)(`[${id}] health checks`, () => {
-      test(`[${id}.1] every connection gets a non-critical check once ${loaded}`, async () => {
+    describe.runIf(isCore)(`[${id}] health checks`, () => {
+      test(`[${id}.1] every connection gets a non-critical check once a health package is plugged in`, async () => {
         this._plugInfra();
         config.load({ sources: [EMPTY_CONFIG] });
         this._target.setup('main').attach();
@@ -646,47 +602,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
     });
   }
 
+  /** The metrics section: the metrics of `metricFactory`, read from the recorder. */
   private _metrics(id: string): void {
-    if (this._target.infra !== undefined) {
-      this._coreMetrics(id);
-      return;
-    }
-    const { area, metrics } = this._target;
-    describe.runIf(metrics !== undefined)(`[${id}] metrics`, () => {
-      test(`[${id}.1] operations are counted and timed, labelled by the connection, also when attached twice`, async () => {
-        const kit = this._partOf(metrics, 'metrics');
-        config.load({ sources: [EMPTY_CONFIG] });
-        const service = kit.service();
-        kit.attach(service);
-        kit.attach(service);
-        const connection = this._target.setup('metered').attach();
-        this._onEnd(() => connection.close());
-        await connection.connect();
-        await this._target.operate(connection);
-        const text = await kit.render(service);
-        const labelled = `\\{[^}\\n]*connection="metered"[^}\\n]*\\}`;
-        assert.match(text, new RegExp(`^${area}_\\w+_total${labelled} [1-9]`, 'm'));
-        assert.match(text, new RegExp(`^${area}_\\w+_seconds_count${labelled} [1-9]`, 'm'));
-      });
-
-      test(`[${id}.2] nothing is measured before the metrics are attached`, async () => {
-        const kit = this._partOf(metrics, 'metrics');
-        const connection = this._target.setup('quiet').attach();
-        this._onEnd(() => connection.close());
-        await connection.connect();
-        await this._target.operate(connection);
-        config.load({ sources: [EMPTY_CONFIG] });
-        const service = kit.service();
-        kit.attach(service);
-        assert.ok(!(await kit.render(service)).includes('connection="quiet"'));
-      });
-    });
-  }
-
-  /** The metrics section with `infra`: the metrics of `metricFactory`, read from the recorder. */
-  private _coreMetrics(id: string): void {
     const { area } = this._target;
-    describe(`[${id}] metrics`, () => {
+    describe.runIf(this._target.infra !== undefined)(`[${id}] metrics`, () => {
       test(`[${id}.1] operations are counted and timed through metricFactory, labelled by the connection`, async () => {
         const recorder = this._partOf(this._plugInfra(), 'infra');
         config.load({ sources: [EMPTY_CONFIG] });
@@ -777,14 +696,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection, S> {
   }
 
   /**
-   * The check of `name` in the health report: of `health`, or with `infra` the check the area
-   * registered in `healthChecks`, run once and read as `@leyyo/app-infra` reports it.
+   * The check of `name` that the area registered in `healthChecks`, run once and read as a health
+   * package reports it.
    */
   private async _componentOf(name: string): Promise<unknown> {
-    if (this._target.infra === undefined) {
-      const report = await this._partOf(this._target.health, 'health').check();
-      return report.components[name];
-    }
     const check = this._partOf(this._plugInfra(), 'infra').checks.get(name);
     return check === undefined ? undefined : this._run(check);
   }
