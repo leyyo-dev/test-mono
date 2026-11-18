@@ -36,11 +36,40 @@
     `orders@<supplier>.example`; the local part is the name transliterated (Yıldırım → yildirim,
     Weißenborn → weissenborn, Nguyễn → nguyen, Østergaard → ostergaard). A test that must really
     deliver mail takes its address from an environment variable, never from the dictionary.
-  - Still to be proposed to the user and approved before they are written: the fake brands and
-    models (checked against slang and against real bicycle brands), suppliers (with the legal form
-    of their country: A.Ş., GmbH, Ltd, B.V., S.A.), branch names, street names (fake, in the style
-    of the place, so no address is a real home), review texts per language, colour names per
-    language.
+  - Brands, fake, approved by the user (2026-11-18), checked against slang and searched on the web
+    for real bicycle brands (none found): Corvelli (Italian style, carbon road), Skarnø (Danish,
+    city and commuting), Tsubaro (Japanese, folding), Yelkovan (Turkish, touring), Cordillo
+    (Spanish and Latin American, mountain), Volthra (international, e-bike), Grauvak (German,
+    gravel), Pipkin (British, kids). Bobbin was dropped: a real British kids' bike brand.
+  - Suppliers, fake, approved by the user (2026-11-18), with the legal form of their country:
+    Zincirli Parça A.Ş. (Türkiye, chains and cassettes), Spaakhuis B.V. (Netherlands, city bike
+    parts), Kettenwerk Breisgau GmbH (Germany, gears and brakes), Pedalaria Ltda. (Brazil, pedals
+    and saddles), Longcloud Rims Ltd (New Zealand, rims and spokes). Haakman Onderdelen B.V. and
+    Southern Spoke Ltd were dropped: a real Dutch Haakman company and a Southern Spokes in Dunedin.
+  - Fake logos, made by the user from these briefs: icons only, no name, except Velo's, the only
+    logo with its name (lower-case "velo", the "o" a wheel, dark green). Corvelli a slanted wing
+    stroke (red, cream); Skarnø a ring crossed by a diagonal like `ø` (ice blue); Tsubaro a
+    square hanko seal holding a folded paper wing (navy, white); Yelkovan a minute hand joined
+    with a compass needle (copper); Cordillo three sharp peaks (orange, anthracite); Volthra a
+    lightning bolt joined with a "V" (electric purple); Grauvak a stone-textured hexagon (grey,
+    mustard); Pipkin a smiling round pot whose handle is a wheel (several bright colours);
+    Zincirli Parça a "Z" of chain links (steel grey); Spaakhuis a house drawn with spokes
+    (orange); Kettenwerk Breisgau a spruce inside a gear (dark green); Pedalaria a pedal (yellow,
+    green); Longcloud Rims a long cloud joined with the arc of a rim (night blue). No logo may
+    resemble a real brand's. The files live in the package's `src/assets`, each SVG with a
+    `<title>` and `<desc>` saying it is fictional.
+  - A disclaimer page: every company, brand, product, logo and person of Velo is made up. The
+    person names are common real names given to made-up people, so any likeness to a real person
+    is by chance; the addresses, phone numbers, IBANs and e-mail addresses (`.example`) are made
+    up too; only the cities are real places. Any likeness to a real company or product is by
+    chance. Every place that names a brand or shows a logo links to it (docs,
+    READMEs, sample pages and their footers). The leyyo repositories are private, so a link into
+    GitHub would not open for a reader on npm or the docs site: the page is published where the
+    readers are (the README of this package on npm, and the docs site of Phase 6 later), and each
+    link points there.
+  - Still to be proposed to the user and approved before they are written: the models of each
+    brand (named in the brand's style), branch names, street names (fake, in the style of the
+    place, so no address is a real home), review texts per language, colour names per language.
   - By rule, not by approval: the currency of each city's country (TRY, EUR, DKK, PLN, CAD, BRL,
     COP, ZAR, MAD, INR, NPR, JPY, KRW, AUD, NZD, ISK; JPY, KRW and ISK have no minor unit), phone
     numbers in the ranges kept for fiction where a country has one (check the others), postal codes
