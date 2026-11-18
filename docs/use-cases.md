@@ -225,3 +225,34 @@ kit.
 **What it brings.** Records that follow the DTO, written once per type; states that name what a
 test is about (`paid`, `trashed`); seeds of demo data through the same repository the service
 uses (leyyo/sql-mono's seeds), so system fields, caches and events are right.
+
+## One made-up world for every test and sample: Velo (2026-11-18)
+
+**Situation.** Every test invents its own data: `John Doe`, `test@test.com`, `Product 1`,
+`com.acme.Order`. Nothing tests Turkish letters, a right-to-left name, a currency without
+cents or a time zone of 5:45, and now and then a made-up name turns out to be a real company or a
+real person's address.
+
+**In NestJS.** Nothing built in; teams use `@faker-js/faker`, whose random values change between
+runs unless seeded and know nothing of the domain.
+
+**In Leyyo.** `@leyyo/test-velo` is one made-up bicycle shop chain, Velo, shared by the tests,
+the samples and the docs: 17 real cities in 17 countries, 19 people whose names cover many
+languages and scripts, 8 brands with 4 models each, 5 suppliers, branches, colours in 13
+languages, reviews, logos, and seeded factories over them (`defineFactory`):
+
+```ts
+import { veloFactories, veloPeople } from '@leyyo/test-velo';
+
+const orders = veloFactories.orders.count(17).make(); // one per branch, in its currency
+const mai = veloPeople.find((p) => p.id === 'thi-mai-nguyen'); // family name first, ễ
+```
+
+**What it brings.**
+
+- Data that tests what breaks: `ı` and `ß` in names, Arabic and Hangul, JPY and ISK without a
+  minor unit, UTC+5:30 and +5:45, an apostrophe in a family name, a person with one name.
+- The same records on every run, and the same world in a test, a sample and a README.
+- Nothing real by accident: brands, suppliers and models were searched on the web before they
+  were chosen, addresses are on made-up streets, e-mails on `.example`, IBANs on bank codes no
+  bank uses, cards only Stripe's test numbers; every mention links to `docs/velo.md`.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 96" width="230" height="96" role="img" aria-labelledby="t d">
+  <title id="t">Velo (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <g fill="none" stroke="#1f5b3a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 30 L36 78 L58 30"/>
+    <path d="M110 56 H72 C72 40 82 30 94 30 C106 30 112 40 110 56 Z M72 56 C72 70 82 78 94 78 C102 78 108 74 111 68"/>
+    <path d="M132 12 V78"/>
+  </g>
+  <circle cx="186" cy="54" r="26" fill="none" stroke="#1f5b3a" stroke-width="10"/>
+  <line x1="186" y1="54" x2="208.0" y2="54.0" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="201.6" y2="69.6" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="186.0" y2="76.0" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="170.4" y2="69.6" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="164.0" y2="54.0" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="170.4" y2="38.4" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="186.0" y2="32.0" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <line x1="186" y1="54" x2="201.6" y2="38.4" stroke="#1f5b3a" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="186" cy="54" r="5" fill="#1f5b3a"/>
+</svg>

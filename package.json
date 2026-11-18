@@ -22,7 +22,8 @@
   },
   "type": "module",
   "workspaces": [
-    "workspaces/base"
+    "workspaces/base",
+    "workspaces/velo"
   ],
   "engines": {
     "node": ">=26"

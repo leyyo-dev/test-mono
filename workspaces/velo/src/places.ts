@@ -1,0 +1,252 @@
+import type { VeloBranch, VeloCity, VeloCurrency } from './types.ts';
+
+/**
+ * The currencies of the Velo cities, with their minor units; the rates are made up for the
+ * samples and never market rates.
+ * @see ISO 4217
+ */
+export const veloCurrencies: readonly VeloCurrency[] = [
+  { code: 'EUR', minorUnits: 2, perEuro: 1 },
+  { code: 'TRY', minorUnits: 2, perEuro: 40 },
+  { code: 'DKK', minorUnits: 2, perEuro: 7.5 },
+  { code: 'PLN', minorUnits: 2, perEuro: 4.3 },
+  { code: 'CAD', minorUnits: 2, perEuro: 1.5 },
+  { code: 'BRL', minorUnits: 2, perEuro: 6 },
+  { code: 'COP', minorUnits: 2, perEuro: 4500 },
+  { code: 'ZAR', minorUnits: 2, perEuro: 20 },
+  { code: 'MAD', minorUnits: 2, perEuro: 11 },
+  { code: 'INR', minorUnits: 2, perEuro: 90 },
+  { code: 'NPR', minorUnits: 2, perEuro: 145 },
+  { code: 'JPY', minorUnits: 0, perEuro: 160 },
+  { code: 'KRW', minorUnits: 0, perEuro: 1500 },
+  { code: 'AUD', minorUnits: 2, perEuro: 1.7 },
+  { code: 'NZD', minorUnits: 2, perEuro: 1.8 },
+  { code: 'ISK', minorUnits: 0, perEuro: 150 },
+];
+
+/**
+ * The real cities of Velo, spread over countries, scripts and time zones; approved by the user on
+ * 2026-11-18.
+ * @see ISO 3166-1
+ * @see IANA Time Zone Database
+ * @see BCP 47
+ */
+export const veloCities: readonly VeloCity[] = [
+  {
+    id: 'istanbul',
+    name: 'İstanbul',
+    englishName: 'Istanbul',
+    country: 'TR',
+    timeZone: 'Europe/Istanbul',
+    locales: ['tr-TR'],
+    currency: 'TRY',
+    tests: 'Turkish letters and the dotted capital İ; UTC+3 without summer time',
+  },
+  {
+    id: 'amsterdam',
+    name: 'Amsterdam',
+    englishName: 'Amsterdam',
+    country: 'NL',
+    timeZone: 'Europe/Amsterdam',
+    locales: ['nl-NL'],
+    currency: 'EUR',
+    tests: 'summer time in Europe',
+  },
+  {
+    id: 'kobenhavn',
+    name: 'København',
+    englishName: 'Copenhagen',
+    country: 'DK',
+    timeZone: 'Europe/Copenhagen',
+    locales: ['da-DK'],
+    currency: 'DKK',
+    tests: 'the letter ø; a name that differs in English',
+  },
+  {
+    id: 'krakow',
+    name: 'Kraków',
+    englishName: 'Krakow',
+    country: 'PL',
+    timeZone: 'Europe/Warsaw',
+    locales: ['pl-PL'],
+    currency: 'PLN',
+    tests: 'the letter ó; several spellings (Krakow, Cracow)',
+  },
+  {
+    id: 'freiburg',
+    name: 'Freiburg im Breisgau',
+    englishName: 'Freiburg',
+    country: 'DE',
+    timeZone: 'Europe/Berlin',
+    locales: ['de-DE'],
+    currency: 'EUR',
+    tests: 'a name of several words',
+  },
+  {
+    id: 'montreal',
+    name: 'Montréal',
+    englishName: 'Montreal',
+    country: 'CA',
+    timeZone: 'America/Toronto',
+    locales: ['fr-CA', 'en-CA'],
+    currency: 'CAD',
+    tests: 'the letter é; two languages; IANA keeps America/Montreal as a link to America/Toronto',
+  },
+  {
+    id: 'sao-paulo',
+    name: 'São Paulo',
+    englishName: 'São Paulo',
+    country: 'BR',
+    timeZone: 'America/Sao_Paulo',
+    locales: ['pt-BR'],
+    currency: 'BRL',
+    tests: 'the letter ã; the southern hemisphere, UTC-3',
+  },
+  {
+    id: 'bogota',
+    name: 'Bogotá',
+    englishName: 'Bogota',
+    country: 'CO',
+    timeZone: 'America/Bogota',
+    locales: ['es-CO'],
+    currency: 'COP',
+    tests: 'the letter á; amounts in the thousands for small prices',
+  },
+  {
+    id: 'cape-town',
+    name: 'Cape Town',
+    englishName: 'Cape Town',
+    country: 'ZA',
+    timeZone: 'Africa/Johannesburg',
+    locales: ['en-ZA', 'af-ZA', 'xh-ZA'],
+    currency: 'ZAR',
+    tests: 'several official languages',
+  },
+  {
+    id: 'marrakesh',
+    name: 'Marrakesh',
+    englishName: 'Marrakesh',
+    nativeName: 'مراكش',
+    country: 'MA',
+    timeZone: 'Africa/Casablanca',
+    locales: ['ar-MA', 'fr-MA'],
+    currency: 'MAD',
+    tests: 'the Arabic script, right to left; several Latin spellings',
+  },
+  {
+    id: 'pune',
+    name: 'Pune',
+    englishName: 'Pune',
+    nativeName: 'पुणे',
+    country: 'IN',
+    timeZone: 'Asia/Kolkata',
+    locales: ['mr-IN', 'hi-IN', 'en-IN'],
+    currency: 'INR',
+    tests: 'UTC+5:30, a time zone of half an hour',
+  },
+  {
+    id: 'kathmandu',
+    name: 'Kathmandu',
+    englishName: 'Kathmandu',
+    nativeName: 'काठमाडौं',
+    country: 'NP',
+    timeZone: 'Asia/Kathmandu',
+    locales: ['ne-NP'],
+    currency: 'NPR',
+    tests: 'UTC+5:45, a time zone of a quarter hour',
+  },
+  {
+    id: 'kyoto',
+    name: 'Kyoto',
+    englishName: 'Kyoto',
+    nativeName: '京都',
+    country: 'JP',
+    timeZone: 'Asia/Tokyo',
+    locales: ['ja-JP'],
+    currency: 'JPY',
+    tests: 'kanji; UTC+9; a currency without a minor unit',
+  },
+  {
+    id: 'seoul',
+    name: 'Seoul',
+    englishName: 'Seoul',
+    nativeName: '서울',
+    country: 'KR',
+    timeZone: 'Asia/Seoul',
+    locales: ['ko-KR'],
+    currency: 'KRW',
+    tests: 'Hangul; a currency without a minor unit',
+  },
+  {
+    id: 'melbourne',
+    name: 'Melbourne',
+    englishName: 'Melbourne',
+    country: 'AU',
+    timeZone: 'Australia/Melbourne',
+    locales: ['en-AU'],
+    currency: 'AUD',
+    tests: 'summer time the other way round',
+  },
+  {
+    id: 'auckland',
+    name: 'Auckland',
+    englishName: 'Auckland',
+    country: 'NZ',
+    timeZone: 'Pacific/Auckland',
+    locales: ['en-NZ', 'mi-NZ'],
+    currency: 'NZD',
+    tests: 'UTC+12 and +13, the first to start a day',
+  },
+  {
+    id: 'reykjavik',
+    name: 'Reykjavík',
+    englishName: 'Reykjavik',
+    country: 'IS',
+    timeZone: 'Atlantic/Reykjavik',
+    locales: ['is-IS'],
+    currency: 'ISK',
+    tests: 'the letter í; UTC+0 without summer time; a currency without a minor unit',
+  },
+];
+
+/** A branch in a real district on a made-up street. */
+function branch(
+  city: string,
+  district: string,
+  street: string,
+  number: string,
+  postalCode: string,
+  manager?: string,
+): VeloBranch {
+  return {
+    id: `velo-${city}`,
+    name: `Velo ${district}`,
+    city,
+    address: { street, number, postalCode, district, city },
+    ...(manager === undefined ? {} : { manager }),
+  };
+}
+
+/**
+ * The branches of Velo, one per city: real districts, made-up streets in the style of their city,
+ * so no address is a real home.
+ */
+export const veloBranches: readonly VeloBranch[] = [
+  branch('istanbul', 'Kadıköy', 'Çarkçı Sokağı', '12', '34710', 'defne-yildirim'),
+  branch('amsterdam', 'Jordaan', 'Spaakgracht', '41', '1015 AB'),
+  branch('kobenhavn', 'Christianshavn', 'Kædegade', '7', '1401'),
+  branch('krakow', 'Kazimierz', 'ulica Szprychowa', '15', '31-060'),
+  branch('freiburg', 'Wiehre', 'Speichenweg', '9', '79102'),
+  branch('montreal', 'Plateau-Mont-Royal', 'rue du Pédalier', '220', 'H2T 1Y4'),
+  branch('sao-paulo', 'Vila Madalena', 'Rua do Selim', '88', '05433-000'),
+  branch('bogota', 'Chapinero', 'Calle de los Rayos', '12-34', '110231'),
+  branch('cape-town', 'Woodstock', 'Freewheel Road', '17', '7925'),
+  branch('marrakesh', 'Gueliz', 'Rue de la Roue', '5', '40000'),
+  branch('pune', 'Koregaon Park', 'Chainring Lane', '3', '411001'),
+  branch('kathmandu', 'Thamel', 'Ghanti Marg', '21', '44600'),
+  branch('kyoto', 'Gion', 'Sharin-dori', '4-2', '605-0001', 'yuki-tanaka'),
+  branch('seoul', 'Mapo', 'Bakwi-ro', '33', '04044'),
+  branch('melbourne', 'Footscray', 'Sprocket Street', '64', '3011'),
+  branch('auckland', 'Ponsonby', 'Kickstand Road', '12', '1011'),
+  branch('reykjavik', 'Vesturbær', 'Hjólagata', '8', '107'),
+];

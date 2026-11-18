@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t d">
+  <title id="t">Longcloud Rims (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <path d="M14 80 C14 68 24 62 34 64 C36 52 50 46 60 52 C68 42 86 44 90 56 C102 54 114 62 112 74 C116 76 116 84 110 84 H20 C16 84 14 82 14 80 Z" fill="#dfe7f5"/>
+  <path d="M16 96 A52 52 0 0 1 112 96" fill="none" stroke="#1b2a4a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M28 96 A40 40 0 0 1 100 96" fill="none" stroke="#1b2a4a" stroke-width="3" stroke-dasharray="2 8"/>
+</svg>

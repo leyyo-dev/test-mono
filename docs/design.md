@@ -56,3 +56,33 @@ repositories). A forgotten one leaked state into the next test.
 | State between tests | a new module per test                                         | `stop()` runs every reset of every package                              |
 | Errors              | none                                                          | `errorOf`, `assertFailure(outcome, ErrorClass, params)`, by class       |
 | Logs                | none                                                          | `app.logs`                                                              |
+
+## Velo (2026-11-18)
+
+`@leyyo/test-velo` (`workspaces/velo`) is the example world of the samples, docs and tests: Velo,
+a made-up bicycle shop chain. The leyyo rule `prd.8` says how it is used; the page every mention
+of a brand links to is `docs/velo.md`. The lists are in the code (`places.ts`, `people.ts`,
+`catalog.ts`); what was decided on the way:
+
+- Cities and person names were proposed and approved by the user one by one, spread over
+  countries, languages and scripts, each for what it tests. Brands, suppliers and models were
+  approved as lists; branches, streets, reviews and colours were left to Claude under the same
+  checks.
+- Every name is checked against strong words in any language (sexual and vulgar words, insults,
+  slurs; mild slang is no reason to drop a name) and searched on the web for real companies and
+  products of the field.
+- Dropped as real: the brand Bobbin (a British kids' bike brand), the suppliers Haakman
+  Onderdelen B.V. (a Dutch Haakman company) and Southern Spoke Ltd (Southern Spokes in Dunedin),
+  "Longcloud Wheelworks" (Wheelworks, a New Zealand wheel builder), the models Daisy (Glerc,
+  Jamis) and Ocelote (Ocelot of Instinctiv and Bianchi), and the known models Orca, Marlin,
+  Chameleon, Rockhopper, Larkspur, Orange and the brands Condor, Fuji, Mango, Lime, Puma, Frog.
+  The branches Velo Nørrebro and Velo Fitzroy moved to Christianshavn and Footscray (Vélo 94 in
+  Nørrebro, Velo Cycles near Fitzroy).
+- Logos are icons without a name, except the chain's; the first Corvelli logo (three slanted
+  stripes) was redrawn as a swallow, as stripes recall a sports brand.
+- E-mail addresses are on `.example` (RFC 2606); phone numbers only in the North American range
+  kept for fiction (555-0100 to 555-0199), other countries get none until a fiction range is
+  known for them; IBANs use bank codes no bank uses; card numbers are Stripe's test numbers.
+- The exchange rates of `veloCurrencies` are made up, so a test never depends on a market.
+- Old tests move to the dictionary when they change for another reason; the docs and the tests
+  with `acme` FQNs move in one go (leyyo/common-mono todo [125]).

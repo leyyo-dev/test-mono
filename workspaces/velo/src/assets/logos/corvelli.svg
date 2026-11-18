@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t d">
+  <title id="t">Corvelli (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#f4ead5"/>
+  <path d="M18 46 C34 44 50 50 60 60 C66 52 74 46 84 44 L112 30 L96 50 C104 52 110 58 112 66 C100 62 90 64 82 70 C76 76 72 84 70 96 C66 84 60 76 50 70 C40 64 28 58 18 46 Z" fill="#c8102e"/>
+  <circle cx="88" cy="50" r="2.5" fill="#f4ead5"/>
+</svg>

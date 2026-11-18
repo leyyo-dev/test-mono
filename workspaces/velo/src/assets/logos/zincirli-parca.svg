@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t d">
+  <title id="t">Zincirli Parça (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <g fill="none" stroke="#6e7b85" stroke-width="9">
+    <rect x="18" y="16" width="40" height="22" rx="11"/><rect x="66" y="16" width="40" height="22" rx="11"/>
+    <rect x="48" y="53" width="32" height="22" rx="11" transform="rotate(-38 64 64)"/>
+    <rect x="22" y="90" width="40" height="22" rx="11"/><rect x="70" y="90" width="40" height="22" rx="11"/>
+  </g>
+</svg>

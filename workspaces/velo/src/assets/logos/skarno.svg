@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t d">
+  <title id="t">Skarnø (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="60" fill="#e9f6fc"/>
+  <circle cx="64" cy="64" r="34" fill="none" stroke="#3a9fd0" stroke-width="12"/>
+  <line x1="30" y1="104" x2="98" y2="24" stroke="#1d5f86" stroke-width="10" stroke-linecap="round"/>
+</svg>

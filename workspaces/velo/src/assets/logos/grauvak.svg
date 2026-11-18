@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t d">
+  <title id="t">Grauvak (fictional)</title>
+  <desc id="d">A fictional logo of the Velo sample data of Leyyo; any likeness to a real brand is by chance.</desc>
+  <path d="M64 8 L113 36 L113 92 L64 120 L15 92 L15 36 Z" fill="#8a8d91"/>
+  <g fill="#6f7276"><circle cx="44" cy="46" r="7"/><circle cx="80" cy="40" r="5"/><circle cx="58" cy="78" r="9"/><circle cx="90" cy="76" r="6"/><circle cx="38" cy="86" r="4"/></g>
+  <path d="M15 92 L64 64 L113 92" fill="none" stroke="#d4a017" stroke-width="8" stroke-linejoin="round"/>
+</svg>
