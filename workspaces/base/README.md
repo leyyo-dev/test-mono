@@ -97,6 +97,50 @@ testMatch.like(server.requests[0]?.body, { model: 'x' }); // testMatch of @leyyo
 await server.close();
 ```
 
+## Model factories: `defineFactory`
+
+A factory per entity builds valid records with fake values, with states, for tests and demos
+(Laravel's model factories):
+
+```ts
+import { defineFactory } from '@leyyo/test';
+
+const orders = defineFactory<Order, 'paid' | 'trashed'>({
+  build: ({ index, sequence }) => ({ id: `o-${sequence}`, total: 10 * index, status: 'open' }),
+  states: {
+    paid: (order) => ({ ...order, status: 'paid' }),
+    trashed: (order) => ({ ...order, deletedAt: new Date() }),
+  },
+  persist: (records) => repo.insertMany(records), // optional, for create()
+});
+
+orders.make(); // one record, not saved
+orders.count(10).state('paid').make(); // ten
+await orders.count(3).create(); // built, then saved through persist in one call
+orders.make({ total: 99 }); // overrides win last
+orders.make((order, { index }) => ({ total: order.total + index })); // or a function of the record
+```
+
+- `build({ index, sequence })`: `index` is the place of the record in its call (from 0),
+  `sequence` counts the records of the factory across all its calls (from 1).
+- `count(n)`: `make()` and `create()` answer an array (also for `count(1)`); without it one
+  record. A count that is no whole number of 0 or more is `leyyo.test.factory.count-invalid`.
+- `state(...names)`: the states apply in the order named, also over several `state` calls; an
+  unknown name is `leyyo.test.factory.state-unknown`.
+- Overrides (an object, or a function of the built record answering the values) are merged
+  shallowly after the states.
+- `create(overrides)`: needs `persist` (`leyyo.test.factory.persist-missing`, nothing built);
+  answers the built records.
+- Every step answers a new builder; the factory and a kept builder (`const paid = orders.state('paid')`)
+  stay reusable.
+- The sequence starts at 1 again with `orders.$testReset()` and with the resets of `testResets`
+  (`testKit.reset()`, `app.stop()`): every factory is registered under `leyyo.test.factories`.
+- `type` instead of `build`: the records are `sampleOf` of `@leyyo/doc` (an optional peer
+  dependency, loaded at the first record; `leyyo.test.factory.doc-missing` without it), a DTO
+  class or its FQN, seeded with the sequence so every record has other values:
+  `defineFactory({ type: CustomerDto }).count(3).make({ age: 7 })`. Neither `build` nor `type` is
+  `leyyo.test.factory.build-missing`.
+
 ## `@leyyo/test/vitest`
 
 Needs `vitest` (an optional peer dependency). Its shared suites define their tests with `test` and

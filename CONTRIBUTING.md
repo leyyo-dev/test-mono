@@ -12,6 +12,9 @@ needs it.
 - `@leyyo/server`, `vitest` and `vite` are optional peer dependencies of `@leyyo/test`: the kit
   loads `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports
   `vitest` and `vite` (`vitestConditions` reads Vite's `defaultServerConditions`).
+- `@leyyo/doc` is an optional peer dependency of `@leyyo/test` (a dev dependency for its tests):
+  a factory of `defineFactory` with `type` and no `build` loads it at its first record (`require`
+  of the ES module, so `make()` stays synchronous) for `sampleOf`.
 - The kit never depends on an area (sql, cache, broker...). An area brings its own test helpers
   under its `/testing` export and registers its resets in `testResets`.
 - The shared suites of `@leyyo/test/vitest` (`guardSuite`, `dataSourceContractSuite`) know no area
