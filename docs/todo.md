@@ -69,9 +69,31 @@
     on; when the docs site of
     Phase 6 exists, the page moves there and the links follow. The README of this package on npm
     carries the same text in short, since a README on npm is read without GitHub.
-  - Still to be proposed to the user and approved before they are written: the models of each
-    brand (named in the brand's style), branch names, street names (fake, in the style of the
-    place, so no address is a real home), review texts per language, colour names per language.
+  - Models, by the user's rule (2026-11-18): each brand names its models from one theme
+    (animals, flowers, vegetables, fruits, trees) in one language, a different pair per brand;
+    checked against slang and real bicycle models:
+    | Brand | Language | Theme | Models |
+    | --- | --- | --- | --- |
+    | Corvelli | Italian | birds | Rondine, Gheppio, Allodola, Martin Pescatore |
+    | Skarnø | Danish | trees | Røn, Birk, Lind, Eg |
+    | Tsubaro | Japanese | flowers | Kiku, Ume, Ajisai, Botan |
+    | Yelkovan | Turkish | trees | Çınar, Ardıç, Ihlamur, Meşe |
+    | Cordillo | Spanish | fruits | Chirimoya, Guanábana, Níspero, Pitahaya |
+    | Volthra | Dutch | animals | Reiger, Ooievaar, Eekhoorn, Vos |
+    | Grauvak | German | vegetables | Kürbis, Rettich, Fenchel, Pastinake |
+    | Pipkin | English | flowers | Bluebell, Primrose, Snowdrop, Marigold |
+    Left out as real models or brands: Orca (Orbea), Marlin (Trek), Chameleon (Santa Cruz),
+    Rockhopper (Specialized), Larkspur (Marin), Orange (Gazelle), Ocelot (Instinctiv, Bianchi),
+    Daisy (Glerc, Jamis), and the brands Condor, Fuji, Mango, Lime, Puma, Frog.
+  - The slang check of every name (user, 2026-11-18): only strong words count, in any language:
+    sexual and vulgar words, and insults and slurs (in Turkish, words like "sikmek", "orospu",
+    "pezevenk", "ibne"). Mild or harmless slang ("bog", a nickname) is no reason to drop a name.
+  - Branch names, street names, review texts and colour names: left to Claude by the user
+    (2026-11-18), the same way: mixed languages and themes, checked against slang and real
+    companies. Branches are "Velo" and the district (Velo Kadıköy, Velo Jordaan); streets are
+    fake, in the language and style of their city (no real street with a fake number, so no
+    address is a real home); reviews are two or three short sentences per language; colours carry
+    their name in every language of the cities.
   - By rule, not by approval: the currency of each city's country (TRY, EUR, DKK, PLN, CAD, BRL,
     COP, ZAR, MAD, INR, NPR, JPY, KRW, AUD, NZD, ISK; JPY, KRW and ISK have no minor unit), phone
     numbers in the ranges kept for fiction where a country has one (check the others), postal codes
