@@ -6,3 +6,43 @@
   the AWS SDK and the LLM SDKs): `vitestConditions.of(mode, sourceCondition)` of
   `@leyyo/test/vitest` exists, but no repo's `vitest.shared.ts` uses it yet; the 14 repos still copy
   it (audit of 2026-11-15, section 7).
+
+## The Velo dictionary (user, 2026-11-18)
+
+- [2][mid] Write `@leyyo/test-velo`: the one dictionary of the running example of
+  leyyo/samples-mono (Velo, a bicycle shop chain: branches, a web shop, a repair workshop, a rental
+  e-bike fleet, a parts supplier), so tests, samples and docs draw the same data from one place.
+  - Typed, fixed records with FQNs under `velo.` (`velo.catalog.Brand`, `velo.catalog.BikeModel`,
+    `velo.orders.Order`), and factories over them with `defineFactory`, seeded so a test gets the
+    same values on every run.
+  - Entities: Brand, BikeModel, Category (road, mountain, e-bike, city, kids, folding), Bike (frame
+    number, size, colour), Part / Accessory, Supplier, City, Branch, Customer, Staff / Mechanic,
+    Order / OrderLine, RepairTicket, Rental / Dock, Review.
+  - Cities, real, approved by the user (2026-11-18), each for what it tests: İstanbul (Turkish
+    letters, UTC+3), Amsterdam (summer time), København (ø, an exonym), Kraków (ó, spellings),
+    Freiburg im Breisgau (a name of several words), Montréal (é, two languages: `fr-CA`, `en-CA`),
+    São Paulo (ã, southern hemisphere), Bogotá (á), Cape Town (several official languages),
+    Marrakesh (Arabic script, right to left), Pune (UTC+5:30), Kathmandu (UTC+5:45), Kyoto
+    (kanji, UTC+9), Seoul (Hangul), Melbourne (summer time the other way), Auckland (UTC+12/+13),
+    Reykjavík (í, UTC+0 without summer time).
+  - Person names, real, approved by the user (2026-11-18), checked against slang in many languages:
+    Defne Yıldırım, Lars Østergaard, Zofia Wójcik, Jürgen Weißenborn, Siobhán O'Sullivan, Joaquín
+    Etxeberria, João Gonçalves, Valentina Ospina, Thandiwe Mokoena, Layla Benali (ليلى بن علي),
+    Oksana Kovalenko (Оксана Коваленко), Arjun Raghunathan, Nguyễn Thị Mai (family name first),
+    Yuki Tanaka (田中 由紀), Park Seo-yeon (박서연), Chen Wei (陈伟), Ólafur Sigurðsson, Aroha Ngata,
+    Wulandari (one name, no family name).
+  - E-mail addresses on the reserved `.example` TLD (RFC 2606), never a real domain: staff
+    `defne.yildirim@velo.example`, customers `lars.ostergaard@mail.example`, suppliers
+    `orders@<supplier>.example`; the local part is the name transliterated (Yıldırım → yildirim,
+    Weißenborn → weissenborn, Nguyễn → nguyen, Østergaard → ostergaard). A test that must really
+    deliver mail takes its address from an environment variable, never from the dictionary.
+  - Still to be proposed to the user and approved before they are written: the fake brands and
+    models (checked against slang and against real bicycle brands), suppliers (with the legal form
+    of their country: A.Ş., GmbH, Ltd, B.V., S.A.), branch names, street names (fake, in the style
+    of the place, so no address is a real home), review texts per language, colour names per
+    language.
+  - By rule, not by approval: the currency of each city's country (TRY, EUR, DKK, PLN, CAD, BRL,
+    COP, ZAR, MAD, INR, NPR, JPY, KRW, AUD, NZD, ISK; JPY, KRW and ISK have no minor unit), phone
+    numbers in the ranges kept for fiction where a country has one (check the others), postal codes
+    in each country's form, IBANs with a valid check digit on a fake bank code, card numbers only
+    from the payment providers' published test numbers.
