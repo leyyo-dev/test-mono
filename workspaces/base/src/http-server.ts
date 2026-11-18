@@ -59,12 +59,20 @@ export class TestHttpServerImpl implements TestHttpServer {
       text += chunk;
     });
     request.on('end', () => {
-      const received = this._requestOf(
-        request.method ?? 'GET',
-        request.url ?? '/',
-        request.headers,
-        text,
-      );
+      let received: TestHttpRequest;
+      try {
+        received = this._requestOf(
+          request.method ?? 'GET',
+          request.url ?? '/',
+          request.headers,
+          text,
+        );
+      } catch {
+        // A target that is not a URL (`//a:99999`): answered 400 here, in a stream listener,
+        // where a throw would end the test run.
+        response.writeHead(400).end();
+        return;
+      }
       this._requests.push(received);
       void this._answer(received, response);
     });

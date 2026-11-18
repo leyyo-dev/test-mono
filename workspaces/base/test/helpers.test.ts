@@ -1,4 +1,5 @@
 import fs, { existsSync, readFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, test } from 'vitest';
@@ -109,6 +110,27 @@ describe('[8.1] testKit.httpServer', () => {
     const headed = await fetch(`${server.url}/headed`);
     assert.equal(headed.status, 200);
     assert.equal(await headed.text(), 'partial{"n":1}');
+  });
+
+  test('[8.1.6] a request target that is not a URL is answered 400, never a crash', async () => {
+    server = await testKit.httpServer(() => ({ status: 200 }));
+    const { port } = new URL(server.url);
+    const head = await new Promise<string>((resolve, reject) => {
+      const socket = connect(Number(port), '127.0.0.1', () => {
+        socket.write('GET //a:99999 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+      });
+      let text = '';
+      socket.setEncoding('utf8');
+      socket.on('data', (chunk: string) => {
+        text += chunk;
+      });
+      socket.on('end', () => {
+        resolve(text);
+      });
+      socket.on('error', reject);
+    });
+    assert.match(head, /^HTTP\/1\.1 400 /);
+    assert.equal(server.requests.length, 0);
   });
 });
 

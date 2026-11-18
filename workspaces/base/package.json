@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
