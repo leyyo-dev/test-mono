@@ -63,10 +63,12 @@
     is by chance; the addresses, phone numbers, IBANs and e-mail addresses (`.example`) are made
     up too; only the cities are real places. Any likeness to a real company or product is by
     chance. Every place that names a brand or shows a logo links to it (docs,
-    READMEs, sample pages and their footers). The leyyo repositories are private, so a link into
-    GitHub would not open for a reader on npm or the docs site: the page is published where the
-    readers are (the README of this package on npm, and the docs site of Phase 6 later), and each
-    link points there.
+    READMEs, sample pages and their footers). One page, `docs/velo.md` of this repository, linked
+    by its GitHub URL: the leyyo repositories are private while the whole platform is being refactored;
+    the user makes them public in one or two months (said 2026-11-18), and the links open from then
+    on; when the docs site of
+    Phase 6 exists, the page moves there and the links follow. The README of this package on npm
+    carries the same text in short, since a README on npm is read without GitHub.
   - Still to be proposed to the user and approved before they are written: the models of each
     brand (named in the brand's style), branch names, street names (fake, in the style of the
     place, so no address is a real home), review texts per language, colour names per language.
