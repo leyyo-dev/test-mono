@@ -192,3 +192,36 @@ const server = await vitestKit.httpServer((request) =>
 
 - A real socket for the client under test, and the requests it sent to assert on.
 - No ports or folders left behind by a failed run.
+
+## Test records from factories (2026-11-18)
+
+**Situation.** A test of a list needs twenty orders, three of them paid and one trashed; a demo
+needs a store full of plausible records. Written by hand, every test builds its records again,
+with fields that drift from the DTO and ids that collide between tests.
+
+**In NestJS.** Nothing built in. Teams write their own builders, or add a library (fishery,
+`@faker-js/faker` with factory helpers, typeorm-seeding), each with its own model and none of them
+aware of the DTOs or the persistence layer.
+
+**In Leyyo.** `defineFactory` of `@leyyo/test` (Laravel's model factories): one factory per record
+type builds valid records, with named states and overrides, and saves them through the
+`persist` the factory is given (an entity repository, a raw insert):
+
+```ts
+const orders = defineFactory<Order>({
+  build: ({ index, sequence }) => ({ id: `o-${sequence}`, total: 10 * index, status: 'open' }),
+  states: { paid: (o) => ({ ...o, status: 'paid' }) },
+  persist: (records) => repo.insertMany(records),
+});
+orders.count(3).state('paid').make();
+await orders.count(20).create();
+```
+
+Without `build`, a factory of a DTO (`type: CreateOrderDto`) takes its values from `sampleOf` of
+`@leyyo/doc`, seeded by the sequence, so each record differs and every run gives the same ones.
+The sequence counts across the calls of a factory and resets with the other resets of the test
+kit.
+
+**What it brings.** Records that follow the DTO, written once per type; states that name what a
+test is about (`paid`, `trashed`); seeds of demo data through the same repository the service
+uses (leyyo/sql-mono's seeds), so system fields, caches and events are right.
