@@ -1,7 +1,8 @@
 import { beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { DeveloperError } from '@leyyo/core';
+import { DeveloperError, Field, Fqn } from '@leyyo/core';
+import { defineFactory } from '@leyyo/test';
 import {
   BikeCategoryItems,
   veloBranches,
@@ -54,6 +55,21 @@ function isLuhnValid(number: string): boolean {
 function isUnique(ids: readonly string[]): boolean {
   return new Set(ids).size === ids.length;
 }
+
+/** The order a Velo client sends; its factory samples it from the fields (site card test-data). */
+@Fqn('velo.orders.CreateOrder')
+class CreateOrderDto {
+  @Field('leyyo.core.PlainText') branch!: string;
+  @Field('leyyo.core.Integer') quantity!: number;
+}
+
+// leyyo-sample-start: test#1
+export const orders = defineFactory({ type: CreateOrderDto });
+const list = orders.count(20).make();
+
+const velo = veloFactories.orders.count(20).make();
+// order-1 at velo-montreal in CAD ... JPY 207840, ISK 299850
+// leyyo-sample-end
 
 describe('[1.1] places', () => {
   test('[1.1.1] 17 cities in 17 countries, each with its currency and a valid time zone', () => {
@@ -227,6 +243,22 @@ describe('[1.5] factories', () => {
     const rental = veloFactories.rentals.state('returned').make();
     assert.ok(rental.endedAt !== undefined && rental.endedAt > rental.startedAt);
     assert.ok(veloModels.some((m) => m.id === rental.model && m.category === 'e-bike'));
+  });
+
+  test('[1.5.4] a factory of a DTO samples its fields; the Velo orders bring their own currencies (site card test-data)', () => {
+    assert.equal(list.length, 20);
+    for (const order of list) {
+      assert.equal(typeof order.branch, 'string');
+      assert.ok(Number.isInteger(order.quantity));
+    }
+    assert.equal(new Set(list.map((o) => o.branch)).size, 20);
+    assert.deepEqual(
+      [velo[0]?.id, velo[0]?.branch, velo[0]?.total.currency],
+      ['order-1', 'velo-montreal', 'CAD'],
+    );
+    const amounts = velo.map((o) => `${o.total.currency} ${String(o.total.amount)}`);
+    assert.ok(amounts.includes('JPY 207840'));
+    assert.ok(amounts.includes('ISK 299850'));
   });
 });
 
