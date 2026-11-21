@@ -12,6 +12,15 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 testing
+🟩 sample-data
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/test-velo
 
 Velo, the made-up bicycle shop chain of the Leyyo samples: one dictionary of cities, people,

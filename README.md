@@ -18,6 +18,13 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 monorepo
+
+🟦 typescript
+
+🟥 x-monorepo
+
 # @leyyo/test-mono
 
 The test kit of the Leyyo platform:

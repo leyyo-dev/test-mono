@@ -12,6 +12,14 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 testing
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/test
 
 The test kit of Leyyo: a started application for a test, providers replaced, endpoints called
