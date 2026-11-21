@@ -271,7 +271,7 @@ export function defineFactory<T, S extends string = string>(
   if (typeof build !== 'function' && type === undefined) {
     throw new DeveloperError('leyyo.test.factory.build-missing', 'A factory needs build or type', {
       hint: 'A factory builds its records with build, or samples a DTO given as type through @leyyo/doc.',
-      fix: "Give defineFactory a build function ((context) => ({ id: String(context.sequence) })) or a type (OrderDto, 'com.acme.orders.Order').",
+      fix: "Give defineFactory a build function ((context) => ({ id: String(context.sequence) })) or a type (OrderDto, 'velo.orders.Order').",
     });
   }
   const factory = new FactoryImpl(new FactoryCore(definition));

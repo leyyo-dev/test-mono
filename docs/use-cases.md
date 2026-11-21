@@ -100,7 +100,7 @@ does; global state outside the container is the developer's concern.
 runs them all, the last registered first, and throws the failures together.
 
 ```ts
-testResets.register('com.acme.orders.cache', () => orderCache.$testReset()); // in the package
+testResets.register('velo.orders.cache', () => orderCache.$testReset()); // in the package
 await app.stop(); // in the test: every reset of every package
 ```
 
@@ -229,7 +229,7 @@ uses (leyyo/sql-mono's seeds), so system fields, caches and events are right.
 ## One made-up world for every test and sample: Velo (2026-11-18)
 
 **Situation.** Every test invents its own data: `John Doe`, `test@test.com`, `Product 1`,
-`com.acme.Order`. Nothing tests Turkish letters, a right-to-left name, a currency without
+`velo.Order`. Nothing tests Turkish letters, a right-to-left name, a currency without
 cents or a time zone of 5:45, and now and then a made-up name turns out to be a real company or a
 real person's address.
 

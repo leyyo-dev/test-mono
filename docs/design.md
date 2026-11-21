@@ -85,4 +85,4 @@ of a brand links to is `docs/velo.md`. The lists are in the code (`places.ts`, `
   known for them; IBANs use bank codes no bank uses; card numbers are Stripe's test numbers.
 - The exchange rates of `veloCurrencies` are made up, so a test never depends on a market.
 - Old tests move to the dictionary when they change for another reason; the docs and the tests
-  with `acme` FQNs move in one go (leyyo/common-mono todo [125]).
+  with the FQNs of the old examples moved in one go on 2026-11-21.
