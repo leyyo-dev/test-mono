@@ -53,7 +53,7 @@ describe('[1.1] orders', () => {
   - `http`: the in-memory HTTP server of `@leyyo/server`, attached by the kit; on when the test
     loaded `@leyyo/server`, `{ contextPath }` for the first path segment, `false` for none.
   - `remote: true`: every outgoing request (`HttpClient`, the remotes) goes to the application's
-    own in-memory server through `MemoryHttpClientProvider` of `@leyyo/http`, so a remote of the
+    own in-memory server through `MemoryHttpClientProvider` of `@leyyo/http/testing`, so a remote of the
     service calls the service itself; needs `http`. A call ends at its timeout or its signal,
     also while the server has not answered or its stream does not end (`GatewayTimeoutError`
     for the timeout); a JSON body that does not parse reaches the server as text.

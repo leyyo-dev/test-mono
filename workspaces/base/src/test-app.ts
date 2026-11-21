@@ -74,7 +74,7 @@ export interface TestAppOptions {
   readonly http?: boolean | TestHttpOptions;
   /**
    * Sends every outgoing request (`HttpClient`, the remotes) to the application's own in-memory
-   * server, through `MemoryHttpClientProvider` of `@leyyo/http`: a remote of the service calls the
+   * server, through `MemoryHttpClientProvider` of `@leyyo/http/testing`: a remote of the service calls the
    * service itself, with no network. Needs `http`; off by default.
    */
   readonly remote?: boolean;
@@ -279,7 +279,7 @@ export class TestAppImpl implements TestApp {
         },
       );
     }
-    const { MemoryHttpClientProvider } = await import('@leyyo/http');
+    const { MemoryHttpClientProvider } = await import('@leyyo/http/testing');
     MemoryHttpClientProvider.create()
       .client({ timeoutMs: REMOTE_TIMEOUT_MS })
       .handle(async (request) => {

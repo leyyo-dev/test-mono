@@ -39,7 +39,7 @@ repositories). A forgotten one leaked state into the next test.
 5. **SQL in tests**: SQLite `:memory:` through the SQLite driver of leyyo/sql-mono, attached in
    `setup` (`SqlSqlite.create().configure({ file: ':memory:' }).attach()`); one line, so no helper.
    SQL a dialect of its own uses runs against the real container.
-6. **Remotes in tests**: `remote: true` attaches `MemoryHttpClientProvider` of `@leyyo/http`
+6. **Remotes in tests**: `remote: true` attaches `MemoryHttpClientProvider` of `@leyyo/http/testing`
    (2026-11-08), whose handler sends every request to the in-memory server; a remote of the service
    calls the service itself.
 
