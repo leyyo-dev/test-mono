@@ -5,19 +5,20 @@
 // go to `healthChecks` / `metricFactory` of the core (the `infra` option of the suite).
 import {
   attachGuard,
+  type Connection,
   DeveloperError,
   healthChecks,
-  HookSet,
-  metricFactory,
-  packageGuard,
-  ServiceUnavailableError,
-  sourceHookTool,
-  type Connection,
   type HookAddOptions,
+  HookSet,
   type HookTransport,
   type MetricCounter,
+  metricFactory,
   type MetricHistogram,
+  packageGuard,
+  ServiceUnavailableError,
+  setupChecks,
   type SourceHook,
+  sourceHookTool,
 } from '@leyyo/core';
 
 const AREA = 'fake';
@@ -254,17 +255,11 @@ export class FakeSourceSetup {
   }
 
   private _assertOnce(isGiven: boolean, method: string): void {
-    if (isGiven) {
-      throw new DeveloperError('leyyo.fake.repeated-option', `.${method}() is called once`, {
-        method,
-      });
-    }
+    setupChecks.once(isGiven ? true : undefined, method, { area: 'fake', name: this._name });
   }
 
   private _assertOpen(): void {
-    if (this._isUsed) {
-      throw new DeveloperError('leyyo.fake.attached', 'This fake setup is already attached');
-    }
+    setupChecks.open(this._isUsed, { area: 'fake', name: this._name });
   }
 }
 

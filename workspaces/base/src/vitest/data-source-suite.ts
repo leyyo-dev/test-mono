@@ -254,7 +254,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         setup.attach();
         assert.equal(
           this._codeOf(() => setup.attach()),
-          `leyyo.${area}.attached`,
+          'leyyo.core.setup.attached',
         );
       });
 
@@ -268,7 +268,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       test(`[${id}.3] .optional() is called once`, () => {
         assert.equal(
           this._codeOf(() => this._target.setup('twice').optional().optional()),
-          `leyyo.${area}.repeated-option`,
+          'leyyo.core.setup.repeated-option',
         );
       });
 
@@ -596,7 +596,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         setup.attach();
         assert.equal(
           this._codeOf(() => setup.hook(this._recordingHook().hook)),
-          `leyyo.${area}.attached`,
+          'leyyo.core.setup.attached',
         );
       });
     });
