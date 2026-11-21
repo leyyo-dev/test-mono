@@ -34,10 +34,19 @@ function priceIn(price: VeloMoney, city: string): VeloMoney {
 const customers = veloPeople.filter((p) => !p.isStaff);
 const mechanics = veloPeople.filter((p) => p.role === 'mechanic');
 const eBikes = veloModels.filter((m) => m.category === 'e-bike');
-
 /** Seeded factories over the Velo dictionary: the same records on every run. */
-class VeloFactories {
+export interface VeloFactories {
   /** Bikes of every model, with a frame number, a size and a colour. */
+  readonly bikes: Factory<VeloBike, 'sold' | 'rented'>;
+  /** Orders of customers at branches, priced in the branch's currency. */
+  readonly orders: Factory<VeloOrder, 'paid' | 'shipped' | 'cancelled'>;
+  /** Repairs in the workshops, with a mechanic of the staff. */
+  readonly repairTickets: Factory<VeloRepairTicket, 'in-progress' | 'done'>;
+  /** Rides on the rental e-bikes. */
+  readonly rentals: Factory<VeloRental, 'returned'>;
+}
+
+class VeloFactoriesImpl implements VeloFactories {
   readonly bikes: Factory<VeloBike, 'sold' | 'rented'> = defineFactory<VeloBike, 'sold' | 'rented'>(
     {
       build: ({ sequence }) => {
@@ -58,7 +67,6 @@ class VeloFactories {
     },
   );
 
-  /** Orders of customers at branches, priced in the branch's currency. */
   readonly orders: Factory<VeloOrder, 'paid' | 'shipped' | 'cancelled'> = defineFactory<
     VeloOrder,
     'paid' | 'shipped' | 'cancelled'
@@ -85,7 +93,6 @@ class VeloFactories {
     },
   });
 
-  /** Repairs in the workshops, with a mechanic of the staff. */
   readonly repairTickets: Factory<VeloRepairTicket, 'in-progress' | 'done'> = defineFactory<
     VeloRepairTicket,
     'in-progress' | 'done'
@@ -113,7 +120,6 @@ class VeloFactories {
     },
   });
 
-  /** Rides on the rental e-bikes. */
   readonly rentals: Factory<VeloRental, 'returned'> = defineFactory<VeloRental, 'returned'>({
     build: ({ sequence }) => ({
       id: `rental-${String(sequence)}`,
@@ -136,4 +142,4 @@ class VeloFactories {
  * Seeded factories over the Velo dictionary (`defineFactory` of `@leyyo/test`): the same records
  * on every run; their sequences go back to 1 with the resets of `testResets`.
  */
-export const veloFactories = new VeloFactories();
+export const veloFactories: VeloFactories = new VeloFactoriesImpl();

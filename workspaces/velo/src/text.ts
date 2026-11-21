@@ -26,13 +26,23 @@ const IBAN_FORMS: Readonly<Record<string, { bank: string; account: number }>> = 
   PL: { bank: '99999999', account: 16 },
   IS: { bank: '999999', account: 16 },
 };
-
 /** Text helpers of the Velo dictionary. */
-class VeloTextTool {
+export interface VeloTextTool {
   /**
    * The text in lower-case ASCII letters, digits and dots: marks dropped (`ğ` → `g`), the letters
    * without a base letter spelled out (`ß` → `ss`, `ø` → `o`, `ı` → `i`), other characters left out.
    */
+  ascii(text: string): string;
+  /**
+   * A made-up IBAN of a country with valid check digits: a bank code no bank uses and the account
+   * number padded with zeros.
+   * @see ISO 13616
+   * @throws {DeveloperError} `leyyo.test.velo.iban-country` for a country without an IBAN form here.
+   */
+  iban(country: string, account: number): string;
+}
+
+class VeloTextToolImpl implements VeloTextTool {
   ascii(text: string): string {
     const spelled = text.replace(/./gu, (c) => SPECIAL[c] ?? c);
     return spelled
@@ -42,12 +52,6 @@ class VeloTextTool {
       .replace(/[^a-z0-9.]/g, '');
   }
 
-  /**
-   * A made-up IBAN of a country with valid check digits: a bank code no bank uses and the account
-   * number padded with zeros.
-   * @see ISO 13616
-   * @throws {DeveloperError} `leyyo.test.velo.iban-country` for a country without an IBAN form here.
-   */
   iban(country: string, account: number): string {
     const form = IBAN_FORMS[country];
     if (form === undefined) {
@@ -69,4 +73,4 @@ class VeloTextTool {
 }
 
 /** Text helpers of the Velo dictionary: ASCII spellings for addresses, made-up IBANs. */
-export const veloText = new VeloTextTool();
+export const veloText: VeloTextTool = new VeloTextToolImpl();

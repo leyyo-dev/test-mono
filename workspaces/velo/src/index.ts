@@ -10,9 +10,9 @@ export {
   veloSuppliers,
   veloTestCards,
 } from './catalog.ts';
-export { veloFactories } from './factories.ts';
+export { veloFactories, type VeloFactories } from './factories.ts';
 export { veloFqns } from './fqns.ts';
-export { veloLogos } from './logos.ts';
+export { veloLogos, type VeloLogoTool } from './logos.ts';
 export { veloPeople } from './people.ts';
 export { veloBranches, veloCities, veloCurrencies } from './places.ts';
 export { veloText } from './text.ts';
