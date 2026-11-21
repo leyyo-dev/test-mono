@@ -142,20 +142,13 @@ class VitestKitImpl implements VitestKit {
     const outer = os.tmpdir();
     root.sweep(outer);
     const own = root.create(outer);
-    const before = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
-    process.env['TMPDIR'] = own;
+    // Stubbed through Vitest, which puts the values back; never written by hand (y:env.7.1).
+    vi.stubEnv('TMPDIR', own);
     for (const [key, folder] of Object.entries(env)) {
-      process.env[key] = path.join(own, folder);
+      vi.stubEnv(key, path.join(own, folder));
     }
     afterAll(() => {
-      process.env['TMPDIR'] = outer;
-      for (const [key, value] of before) {
-        if (value === undefined) {
-          Reflect.deleteProperty(process.env, key);
-        } else {
-          process.env[key] = value;
-        }
-      }
+      vi.unstubAllEnvs();
       fs.rmSync(own, { recursive: true, force: true });
     });
     return root;
