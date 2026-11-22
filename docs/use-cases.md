@@ -38,6 +38,8 @@ const app = vitestKit.useTestApp({
 - A test never depends on the machine's environment.
 - Databases, caches and brokers in memory through the areas' own drivers, no containers.
 
+**test-u3**
+
 ## A handler called through the whole pipeline, without a server
 
 **Situation.** A test wants to call `OrderController.get` and see what a client would see:
@@ -62,6 +64,8 @@ testKit.assertFailure(result, NotFoundError, { entity: 'order' });
 - A unit test sees the same validation, middleware and output whitelist as production.
 - Transport-neutral: the same call tests a handler served over HTTP, WebSocket or a broker.
 
+**test-u4**
+
 ## The HTTP contract tested from both ends, in memory (2026-11-08)
 
 **Situation.** A service has a contract, its controller and a remote client other services use.
@@ -85,6 +89,8 @@ testKit.assertFailure(await app.inject({ method: 'GET', path: '/orders/x' }), No
 
 - A change on one side of the contract that the other does not follow fails a test.
 - Timeouts and signals behave as over the network (`GatewayTimeoutError` for a timeout).
+
+**test-u5**
 
 ## One reset for every package (2026-11-08)
 
@@ -113,6 +119,8 @@ await app.stop(); // in the test: every reset of every package
 may get its own container and registry is an open decision (leyyo/common-mono todo [112]). Until
 then the resets are the one way, and Nest's per-test module isolates better.
 
+**test-u6**
+
 ## Errors asserted by their class
 
 **Situation.** A test expects "order not found" from a call, whether it threw, returned an error
@@ -135,6 +143,8 @@ testKit.assertSuccess(await app.inject({ method: 'GET', path: '/orders/7' }));
 
 - One assertion for every way a call can fail.
 - An empty 500 fails `assertSuccess` too, as the `HttpError` of its status.
+
+**test-u7**
 
 ## Suites every package and every driver passes
 
@@ -170,6 +180,8 @@ dataSourceContractSuite(9, {
 - A new driver proves the shared contract in one call instead of copying hundreds of tests.
 - A change of the contract reaches every area through one suite.
 
+**test-u8**
+
 ## Fake servers and temp folders that clean up after themselves
 
 **Situation.** A client package is tested against a fake HTTP server; a template test needs files
@@ -192,6 +204,8 @@ const server = await vitestKit.httpServer((request) =>
 
 - A real socket for the client under test, and the requests it sent to assert on.
 - No ports or folders left behind by a failed run.
+
+**test-u9**
 
 ## Test records from factories (2026-11-18)
 
@@ -226,6 +240,8 @@ kit.
 test is about (`paid`, `trashed`); seeds of demo data through the same repository the service
 uses (leyyo/sql-mono's seeds), so system fields, caches and events are right.
 
+**test-u10**
+
 ## One made-up world for every test and sample: Velo (2026-11-18)
 
 **Situation.** Every test invents its own data: `John Doe`, `test@test.com`, `Product 1`,
@@ -256,3 +272,5 @@ const mai = veloPeople.find((p) => p.id === 'thi-mai-nguyen'); // family name fi
 - Nothing real by accident: brands, suppliers and models were searched on the web before they
   were chosen, addresses are on made-up streets, e-mails on `.example`, IBANs on bank codes no
   bank uses, cards only Stripe's test numbers; every mention links to `docs/velo.md`.
+
+**test-u11**

@@ -28,7 +28,7 @@ class FeedController {
 @Remote({ baseUrl: 'http://feed/feed-api', timeoutMs: 200 })
 class FeedRemote extends FeedApi {}
 
-describe('[5.1] a stream through remote: true', () => {
+describe('a stream through remote: true', () => {
   let app: TestApp | undefined;
 
   afterEach(async () => {
@@ -36,7 +36,7 @@ describe('[5.1] a stream through remote: true', () => {
     app = undefined;
   });
 
-  test('[5.1.1] a stream that does not end fails the call at its timeout', async () => {
+  test('[test-t84] a stream that does not end fails the call at its timeout', async () => {
     assert.equal(FeedController.name, 'FeedController');
     app = await testKit.app({ http: { contextPath: 'feed-api' }, remote: true });
     const remote = app.get(FeedRemote);
@@ -46,7 +46,7 @@ describe('[5.1] a stream through remote: true', () => {
     assert.notEqual(testKit.errorOf(outcome), undefined);
   });
 
-  test('[5.1.2] a body that is no JSON reaches the server as text; the kit does not throw on it', async () => {
+  test('[test-t85] a body that is no JSON reaches the server as text; the kit does not throw on it', async () => {
     app = await testKit.app({ http: { contextPath: 'feed-api' }, remote: true });
     const client = new HttpClient({ baseUrl: 'http://feed/feed-api', timeoutMs: 1_000 });
     const outcome: unknown = await client
@@ -56,7 +56,7 @@ describe('[5.1] a stream through remote: true', () => {
     assert.ok(outcome instanceof HttpError);
   });
 
-  test('[5.1.3] a stop that fails still puts every state back', async () => {
+  test('[test-t86] a stop that fails still puts every state back', async () => {
     let isReset = false;
     testResets.register('test.kit.stream-flag', () => {
       isReset = true;

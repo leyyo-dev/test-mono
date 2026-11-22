@@ -141,8 +141,8 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  * The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
  * drivers: the pool and the setup, the host, only the application attaches (`prv.6.5`,
  * `prv.6.6`), optional connections and health checks, the hooks of the area and of one
- * connection, and the metrics. `file` is the number of the test file; the sections are
- * `[file.1]` to `[file.9]`, a section whose part of the target is left out is skipped:
+ * connection, and the metrics. `_file`, the number of the test file, is kept for the callers; the
+ * tests carry ids of their own. A section whose part of the target is left out is skipped:
  *
  * ```ts
  * import { connections } from '@leyyo/core';
@@ -170,10 +170,10 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  * ```
  */
 export function dataSourceContractSuite<C extends DataSourceContractConnection>(
-  file: number,
+  _file: number,
   target: DataSourceContractTarget<C>,
 ): void {
-  new DataSourceContractSuite(target).define(file);
+  new DataSourceContractSuite(target).define();
 }
 
 /** The tests of `dataSourceContractSuite` for one target. */
@@ -185,8 +185,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
 
   constructor(private readonly _target: DataSourceContractTarget<C>) {}
 
-  /** Defines the sections `[file.1]` to `[file.9]`. */
-  define(file: number): void {
+  /** Defines the sections. */
+  define(): void {
     const target = this._target;
     afterEach(async () => {
       vi.useRealTimers();
@@ -204,22 +204,21 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         drainNeeds.$testReset();
       }
     });
-    const id = (section: number): string => `${String(file)}.${String(section)}`;
-    this._pool(id(1));
-    this._setup(id(2));
-    this._host(id(3));
-    this._attachGuard(id(4));
-    this._optional(id(5));
-    this._health(id(6));
-    this._areaHooks(id(7));
-    this._ownHooks(id(8));
-    this._metrics(id(9));
+    this._pool();
+    this._setup();
+    this._host();
+    this._attachGuard();
+    this._optional();
+    this._health();
+    this._areaHooks();
+    this._ownHooks();
+    this._metrics();
   }
 
-  private _pool(id: string): void {
+  private _pool(): void {
     const { area, pool } = this._target;
-    describe(`[${id}] pool`, () => {
-      test(`[${id}.1] finds an attached connection by its name, \`main\` without one`, () => {
+    describe(`pool`, () => {
+      test(`[test-t12] finds an attached connection by its name, \`main\` without one`, () => {
         const named = this._target.setup('reports').attach();
         const unnamed = this._target.setup().attach();
         assert.equal(unnamed.name, 'main');
@@ -229,14 +228,14 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual(pool.list(), [named, unnamed]);
       });
 
-      test(`[${id}.2] get throws for a missing name`, () => {
+      test(`[test-t13] get throws for a missing name`, () => {
         assert.equal(
           this._codeOf(() => pool.get('other')),
           `leyyo.${area}.not-found`,
         );
       });
 
-      test(`[${id}.3] refuses a second connection of the same name`, () => {
+      test(`[test-t14] refuses a second connection of the same name`, () => {
         this._target.setup('main').attach();
         assert.equal(
           this._codeOf(() => this._target.setup('main').attach()),
@@ -246,10 +245,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _setup(id: string): void {
+  private _setup(): void {
     const { area, bare } = this._target;
-    describe(`[${id}] setup`, () => {
-      test(`[${id}.1] a setup is attached once`, () => {
+    describe(`setup`, () => {
+      test(`[test-t15] a setup is attached once`, () => {
         const setup = this._target.setup('once');
         setup.attach();
         assert.equal(
@@ -258,21 +257,21 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         );
       });
 
-      test(`[${id}.2] a name is kebab-case`, () => {
+      test(`[test-t16] a name is kebab-case`, () => {
         assert.equal(
           this._codeOf(() => this._target.setup('Main').attach()),
           `leyyo.${area}.invalid-name`,
         );
       });
 
-      test(`[${id}.3] .optional() is called once`, () => {
+      test(`[test-t17] .optional() is called once`, () => {
         assert.equal(
           this._codeOf(() => this._target.setup('twice').optional().optional()),
           'leyyo.core.setup.repeated-option',
         );
       });
 
-      test.runIf(bare !== undefined)(`[${id}.4] the options are required`, () => {
+      test.runIf(bare !== undefined)(`[test-t18] the options are required`, () => {
         assert.equal(
           this._codeOf(() => bare?.('bare').attach()),
           `leyyo.${area}.missing-options`,
@@ -281,10 +280,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _host(id: string): void {
+  private _host(): void {
     const { bare, failOpen, unavailable } = this._target;
-    describe(`[${id}] host`, () => {
-      test(`[${id}.1] opens every connection at bootstrap and closes them at shutdown`, async () => {
+    describe(`host`, () => {
+      test(`[test-t19] opens every connection at bootstrap and closes them at shutdown`, async () => {
         const one = this._target.setup('one').attach();
         const two = this._target.setup('two').attach();
         const host = this._target.host();
@@ -296,7 +295,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       });
 
       test.runIf(bare !== undefined)(
-        `[${id}.2] a setup left without attach() and its options stops the bootstrap`,
+        `[test-t20] a setup left without attach() and its options stops the bootstrap`,
         async () => {
           bare?.('lost');
           await assert.rejects(this._target.host().connect(), DeveloperError);
@@ -304,7 +303,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       );
 
       test.runIf(failOpen !== undefined)(
-        `[${id}.3] a required connection that cannot open stops the start`,
+        `[test-t21] a required connection that cannot open stops the start`,
         async () => {
           const main = this._target.setup('main').attach();
           failOpen?.(main, true);
@@ -316,9 +315,9 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _attachGuard(id: string): void {
-    describe(`[${id}] only the application attaches (prv.6.5, prv.6.6)`, () => {
-      test(`[${id}.1] an attach while the container creates an instance is refused`, () => {
+  private _attachGuard(): void {
+    describe(`only the application attaches (prv.6.5, prv.6.6)`, () => {
+      test(`[test-t22] an attach while the container creates an instance is refused`, () => {
         const setup = (): C => this._target.setup('in-ctor').attach();
         @Injectable()
         class Opener {
@@ -330,7 +329,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         );
       });
 
-      test(`[${id}.2] an attach from the code of another package is refused`, () => {
+      test(`[test-t23] an attach from the code of another package is refused`, () => {
         packageGuard.register(ATTACHER, attacherUrl);
         assert.equal(
           this._codeOf(() => attachFromPackage(this._target.setup('from-lib'))),
@@ -340,10 +339,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _optional(id: string): void {
+  private _optional(): void {
     const { failOpen, unavailable } = this._target;
-    describe.runIf(failOpen !== undefined)(`[${id}] optional connections`, () => {
-      test(`[${id}.1] one that cannot open lets the start go on, fails fast and comes back`, async () => {
+    describe.runIf(failOpen !== undefined)(`optional connections`, () => {
+      test(`[test-t24] one that cannot open lets the start go on, fails fast and comes back`, async () => {
         vi.useFakeTimers();
         const spare = this._target.setup('spare').optional().attach();
         failOpen?.(spare, true);
@@ -356,7 +355,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         await this._target.operate(spare);
       });
 
-      test(`[${id}.2] a required connection next to it still opens`, async () => {
+      test(`[test-t25] a required connection next to it still opens`, async () => {
         vi.useFakeTimers();
         const main = this._target.setup('main').attach();
         const spare = this._target.setup('spare').optional().attach();
@@ -370,11 +369,11 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _health(id: string): void {
+  private _health(): void {
     const { area, failOpen, inject } = this._target;
     const isCore = this._target.infra !== undefined;
-    describe.runIf(isCore)(`[${id}] health checks`, () => {
-      test(`[${id}.1] every connection gets a non-critical check once a health package is plugged in`, async () => {
+    describe.runIf(isCore)(`health checks`, () => {
+      test(`[test-t26] every connection gets a non-critical check once a health package is plugged in`, async () => {
         this._plugInfra();
         config.load({ sources: [EMPTY_CONFIG] });
         this._target.setup('main').attach();
@@ -388,7 +387,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       });
 
       test.runIf(failOpen !== undefined)(
-        `[${id}.2] an optional connection that cannot open is down, not critical and not required`,
+        `[test-t27] an optional connection that cannot open is down, not critical and not required`,
         async () => {
           vi.useFakeTimers();
           this._plugInfra();
@@ -407,7 +406,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       );
 
       test.runIf(inject !== undefined)(
-        `[${id}.3] the classes that inject a connection are its users`,
+        `[test-t28] the classes that inject a connection are its users`,
         async () => {
           this._plugInfra();
           config.load({ sources: [EMPTY_CONFIG] });
@@ -430,10 +429,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _areaHooks(id: string): void {
+  private _areaHooks(): void {
     const { area, pool, tech } = this._target;
-    describe(`[${id}] hooks of the area`, () => {
-      test(`[${id}.1] a hook object gets opened and closed once, with the fields of the connection`, async () => {
+    describe(`hooks of the area`, () => {
+      test(`[test-t29] a hook object gets opened and closed once, with the fields of the connection`, async () => {
         const opened: SourceOpened[] = [];
         const closed: SourceClosed[] = [];
         pool.hook({ opened: (e) => void opened.push(e), closed: (e) => void closed.push(e) });
@@ -455,7 +454,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.ok(!Number.isNaN(Date.parse(closed[0]?.closedAt ?? '')));
       });
 
-      test(`[${id}.2] a transport gets the events on ${area}.opened and ${area}.closed`, async () => {
+      test(`[test-t30] a transport gets the events on ${area}.opened and ${area}.closed`, async () => {
         const sent: { channel: string; data: object }[] = [];
         pool.hook(this._recordingTransport(sent));
         const connection = this._target.setup().attach();
@@ -470,7 +469,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         testMatch.like(sent[1]?.data, { area, tech, name: 'main' });
       });
 
-      test(`[${id}.3] without a hook nothing is built`, async () => {
+      test(`[test-t31] without a hook nothing is built`, async () => {
         // Core asks the set whether a hook would take the event; nothing may be emitted.
         const original = Object.getOwnPropertyDescriptor(HookSet.prototype, '$leyyo');
         const emit = vi.fn();
@@ -487,7 +486,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.equal(emit.mock.calls.length, 0);
       });
 
-      test(`[${id}.4] a failing hook or transport fails neither connect nor close`, async () => {
+      test(`[test-t32] a failing hook or transport fails neither connect nor close`, async () => {
         pool.hook({
           opened: () => {
             throw new ServiceUnavailableError();
@@ -506,7 +505,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         await this._flush();
       });
 
-      test(`[${id}.5] $testReset forgets the hooks`, async () => {
+      test(`[test-t33] $testReset forgets the hooks`, async () => {
         const recorder = this._recordingHook();
         pool.hook(recorder.hook);
         pool.$testReset();
@@ -519,10 +518,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  private _ownHooks(id: string): void {
+  private _ownHooks(): void {
     const { area, pool } = this._target;
-    describe(`[${id}] hooks of one connection`, () => {
-      test(`[${id}.1] a connection with a hook of its own sends to it, not to the hook of the area`, async () => {
+    describe(`hooks of one connection`, () => {
+      test(`[test-t34] a connection with a hook of its own sends to it, not to the hook of the area`, async () => {
         const shared = this._recordingHook();
         const own = this._recordingHook();
         pool.hook(shared.hook);
@@ -534,7 +533,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual([shared.opened, shared.closed], [[], []]);
       });
 
-      test(`[${id}.2] another connection without hooks of its own still sends to the area`, async () => {
+      test(`[test-t35] another connection without hooks of its own still sends to the area`, async () => {
         const shared = this._recordingHook();
         const own = this._recordingHook();
         pool.hook(shared.hook);
@@ -549,7 +548,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual(shared.opened, ['main']);
       });
 
-      test(`[${id}.3] a hook of the area with override takes the events and the own hook is skipped`, async () => {
+      test(`[test-t36] a hook of the area with override takes the events and the own hook is skipped`, async () => {
         const overriding = this._recordingHook();
         const plain = this._recordingHook();
         const own = this._recordingHook();
@@ -564,7 +563,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual([own.opened, own.closed], [[], []]);
       });
 
-      test(`[${id}.4] a hook of every data source reaches a connection of the area`, async () => {
+      test(`[test-t37] a hook of every data source reaches a connection of the area`, async () => {
         const every = this._recordingHook();
         const sent: { channel: string; data: object }[] = [];
         sourceHooks.hook(every.hook);
@@ -580,7 +579,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         );
       });
 
-      test(`[${id}.5] .hook(...) may be called several times; each hook gets the events`, async () => {
+      test(`[test-t38] .hook(...) may be called several times; each hook gets the events`, async () => {
         const first = this._recordingHook();
         const second = this._recordingHook();
         const connection = this._target.setup().hook(first.hook).hook(second.hook).attach();
@@ -591,7 +590,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual(second.opened, ['main']);
       });
 
-      test(`[${id}.6] .hook(...) after attach is refused`, () => {
+      test(`[test-t39] .hook(...) after attach is refused`, () => {
         const setup = this._target.setup();
         setup.attach();
         assert.equal(
@@ -603,10 +602,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
   }
 
   /** The metrics section: the metrics of `metricFactory`, read from the recorder. */
-  private _metrics(id: string): void {
+  private _metrics(): void {
     const { area } = this._target;
-    describe.runIf(this._target.infra !== undefined)(`[${id}] metrics`, () => {
-      test(`[${id}.1] operations are counted and timed through metricFactory, labelled by the connection`, async () => {
+    describe.runIf(this._target.infra !== undefined)(`metrics`, () => {
+      test(`[test-t40] operations are counted and timed through metricFactory, labelled by the connection`, async () => {
         const recorder = this._partOf(this._plugInfra(), 'infra');
         config.load({ sources: [EMPTY_CONFIG] });
         const connection = this._target.setup('metered').attach();
@@ -625,7 +624,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         );
       });
 
-      test(`[${id}.2] nothing is measured before a metrics package is plugged in`, async () => {
+      test(`[test-t41] nothing is measured before a metrics package is plugged in`, async () => {
         const connection = this._target.setup('quiet').attach();
         this._onEnd(() => connection.close());
         await connection.connect();

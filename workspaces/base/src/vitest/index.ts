@@ -107,7 +107,7 @@ class VitestKitImpl implements VitestKit {
           'The application of useTestApp runs only inside the tests of its file',
           {
             hint: 'useTestApp starts the application in beforeAll (beforeEach with per: test) and stops it after; outside a test there is none.',
-            fix: "Call app() inside test(...) or a hook of the same file, not at the describe level:\nconst app = vitestKit.useTestApp({ ... });\ntest('[1.1.1] ...', async () => { await app().call(OrderController, 'get', { id: 'x' }); });",
+            fix: "Call app() inside test(...) or a hook of the same file, not at the describe level:\nconst app = vitestKit.useTestApp({ ... });\ntest(name, async () => { await app().call(OrderController, 'get', { id: 'x' }); });",
           },
         );
       }
@@ -170,7 +170,7 @@ class VitestKitImpl implements VitestKit {
           'The server of useHttpServer runs only inside the tests of its file',
           {
             hint: 'useHttpServer starts the server in beforeAll and closes it in afterAll; outside a test there is none.',
-            fix: "Call server() inside test(...) or a hook of the same file:\nconst server = vitestKit.useHttpServer(() => ({ body: {} }));\ntest('[1.1.1] ...', async () => { await fetch(server().url); });",
+            fix: 'Call server() inside test(...) or a hook of the same file:\nconst server = vitestKit.useHttpServer(() => ({ body: {} }));\ntest(name, async () => { await fetch(server().url); });',
           },
         );
       }

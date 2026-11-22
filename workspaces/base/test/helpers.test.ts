@@ -19,14 +19,14 @@ function codeOf(call: () => unknown): string | undefined {
   return undefined;
 }
 
-describe('[8.1] testKit.httpServer', () => {
+describe('testKit.httpServer', () => {
   let server: TestHttpServer | undefined;
 
   afterEach(async () => {
     await server?.close();
   });
 
-  test('[8.1.1] answers with the reply of the handler and keeps the requests, bodies parsed', async () => {
+  test('[test-t65] answers with the reply of the handler and keeps the requests, bodies parsed', async () => {
     server = await testKit.httpServer((request) =>
       request.path === '/v1/chat'
         ? { status: 201, headers: { 'x-trace': 't1' }, body: { echo: request.body } }
@@ -53,7 +53,7 @@ describe('[8.1] testKit.httpServer', () => {
     assert.equal(server.requests[1]?.body, undefined);
   });
 
-  test('[8.1.2] text is sent as it is; a body that is no JSON reaches the handler as text', async () => {
+  test('[test-t66] text is sent as it is; a body that is no JSON reaches the handler as text', async () => {
     server = await testKit.httpServer((request) => ({
       headers: { 'content-type': 'text/event-stream' },
       body: `data: ${String(request.body)}\n\n`,
@@ -64,7 +64,7 @@ describe('[8.1] testKit.httpServer', () => {
     assert.equal(server.requests[0]?.text, 'not json');
   });
 
-  test('[8.1.3] a handler that throws is a 500 with its message; one that writes itself is left alone', async () => {
+  test('[test-t67] a handler that throws is a 500 with its message; one that writes itself is left alone', async () => {
     server = await testKit.httpServer((request, response) => {
       if (request.path === '/raw') {
         response.writeHead(202);
@@ -80,7 +80,7 @@ describe('[8.1] testKit.httpServer', () => {
     testMatch.same([raw.status, await raw.text()], [202, 'raw']);
   });
 
-  test('[8.1.4] close ends the open connections, stops the server and may be called twice', async () => {
+  test('[test-t68] close ends the open connections, stops the server and may be called twice', async () => {
     server = await testKit.httpServer((_request, response) => {
       response.writeHead(200);
       response.write('partial');
@@ -96,7 +96,7 @@ describe('[8.1] testKit.httpServer', () => {
     await assert.rejects(fetch(server.url));
   });
 
-  test('[8.1.5] a reply that cannot be sent is a 500, or a cut answer after its head; never unhandled', async () => {
+  test('[test-t69] a reply that cannot be sent is a 500, or a cut answer after its head; never unhandled', async () => {
     server = await testKit.httpServer((request, response) => {
       if (request.path === '/headed') {
         response.writeHead(200);
@@ -112,7 +112,7 @@ describe('[8.1] testKit.httpServer', () => {
     assert.equal(await headed.text(), 'partial{"n":1}');
   });
 
-  test('[8.1.6] a request target that is not a URL is answered 400, never a crash', async () => {
+  test('[test-t70] a request target that is not a URL is answered 400, never a crash', async () => {
     server = await testKit.httpServer(() => ({ status: 200 }));
     const { port } = new URL(server.url);
     const head = await new Promise<string>((resolve, reject) => {
@@ -134,14 +134,14 @@ describe('[8.1] testKit.httpServer', () => {
   });
 });
 
-describe('[8.2] testKit.tempFolder', () => {
+describe('testKit.tempFolder', () => {
   let folder: TestFolder | undefined;
 
   afterEach(() => {
     folder?.remove();
   });
 
-  test('[8.2.1] writes the files, their folders created, and removes the folder', () => {
+  test('[test-t71] writes the files, their folders created, and removes the folder', () => {
     folder = testKit.tempFolder({
       'templates/order.html': '<h1>{{id}}</h1>',
       'data.bin': new Uint8Array([1, 2]),
@@ -155,7 +155,7 @@ describe('[8.2] testKit.tempFolder', () => {
     assert.equal(existsSync(folder.path), false);
   });
 
-  test('[8.2.2] refuses a path that leaves the folder, and leaves nothing behind', () => {
+  test('[test-t72] refuses a path that leaves the folder, and leaves nothing behind', () => {
     folder = testKit.tempFolder();
     const target = folder;
     assert.equal(
@@ -175,7 +175,7 @@ describe('[8.2] testKit.tempFolder', () => {
   });
 });
 
-describe('[8.3] vitestKit.httpServer and vitestKit.tempFolder clean up after the test', () => {
+describe('vitestKit.httpServer and vitestKit.tempFolder clean up after the test', () => {
   let serverUrl = '';
   let folderPath = '';
   let fromBeforeEach: TestFolder | undefined;
@@ -184,7 +184,7 @@ describe('[8.3] vitestKit.httpServer and vitestKit.tempFolder clean up after the
     fromBeforeEach = vitestKit.tempFolder({ 'a.txt': 'a' });
   });
 
-  test('[8.3.1] made inside a test', async () => {
+  test('[test-t73] made inside a test', async () => {
     const server = await vitestKit.httpServer(() => ({ body: { ok: true } }));
     const folder = vitestKit.tempFolder({ 'a.txt': 'a' });
     serverUrl = server.url;
@@ -194,50 +194,50 @@ describe('[8.3] vitestKit.httpServer and vitestKit.tempFolder clean up after the
     assert.equal(existsSync(fromBeforeEach?.pathOf('a.txt') ?? ''), true);
   });
 
-  test('[8.3.2] are gone in the next test', async () => {
+  test('[test-t74] are gone in the next test', async () => {
     assert.match(serverUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
     await assert.rejects(fetch(serverUrl));
     assert.equal(existsSync(folderPath), false);
   });
 });
 
-describe('[8.4] outside a test', () => {
+describe('outside a test', () => {
   let code: string | undefined;
 
   beforeAll(() => {
     code = codeOf(() => vitestKit.tempFolder());
   });
 
-  test('[8.4.1] vitestKit.tempFolder is refused in beforeAll, where nothing would remove it', () => {
+  test('[test-t75] vitestKit.tempFolder is refused in beforeAll, where nothing would remove it', () => {
     assert.equal(code, 'leyyo.test.outside-test');
   });
 });
 
-describe('[8.5] vitestKit.useHttpServer', () => {
+describe('vitestKit.useHttpServer', () => {
   let calls = 0;
   const server = vitestKit.useHttpServer(() => ({ body: { n: ++calls } }));
   const outside = codeOf(() => server());
 
-  test('[8.5.1] one server for the tests of the file', async () => {
+  test('[test-t76] one server for the tests of the file', async () => {
     testMatch.same(await (await fetch(server().url)).json(), { n: 1 });
   });
 
-  test('[8.5.2] the same server in the next test', async () => {
+  test('[test-t77] the same server in the next test', async () => {
     testMatch.same(await (await fetch(server().url)).json(), { n: 2 });
     assert.equal(server().requests.length, 2);
   });
 
-  test('[8.5.3] outside the tests there is no server', () => {
+  test('[test-t78] outside the tests there is no server', () => {
     assert.equal(outside, 'leyyo.test.outside-test');
   });
 });
 
-describe('[8.6] the temp folders of a repository', () => {
-  test('[8.6.1] each test file runs in a temp folder of its own, named after the repository', () => {
+describe('the temp folders of a repository', () => {
+  test('[test-t79] each test file runs in a temp folder of its own, named after the repository', () => {
     assert.ok(path.basename(os.tmpdir()).startsWith(testKit.tempRoot('test-mono').prefix));
   });
 
-  test('[8.6.2] a run sweeps the folders of the repository left a day ago; the rest stay', () => {
+  test('[test-t80] a run sweeps the folders of the repository left a day ago; the rest stay', () => {
     const root = testKit.tempRoot('some-mono');
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'outer-'));
     const old = path.join(outer, `${root.prefix}old`);

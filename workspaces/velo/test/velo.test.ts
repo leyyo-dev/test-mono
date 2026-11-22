@@ -71,8 +71,8 @@ const velo = veloFactories.orders.count(20).make();
 // order-1 at velo-montreal in CAD ... JPY 207840, ISK 299850
 // leyyo-sample-end
 
-describe('[1.1] places', () => {
-  test('[1.1.1] 17 cities in 17 countries, each with its currency and a valid time zone', () => {
+describe('places', () => {
+  test('[test-t111] 17 cities in 17 countries, each with its currency and a valid time zone', () => {
     assert.equal(veloCities.length, 17);
     assert.equal(new Set(veloCities.map((c) => c.country)).size, 17);
     assert.ok(isUnique(veloCities.map((c) => c.id)));
@@ -85,13 +85,13 @@ describe('[1.1] places', () => {
     }
   });
 
-  test('[1.1.2] JPY, KRW and ISK have no minor unit, the others two', () => {
+  test('[test-t112] JPY, KRW and ISK have no minor unit, the others two', () => {
     const none = veloCurrencies.filter((c) => c.minorUnits === 0).map((c) => c.code);
     assert.deepEqual(none.sort(), ['ISK', 'JPY', 'KRW']);
     assert.ok(veloCurrencies.every((c) => c.minorUnits === 0 || c.minorUnits === 2));
   });
 
-  test('[1.1.3] one branch per city, named Velo and the district; managers are staff', () => {
+  test('[test-t113] one branch per city, named Velo and the district; managers are staff', () => {
     assert.deepEqual(
       veloBranches.map((b) => b.city),
       veloCities.map((c) => c.id),
@@ -106,14 +106,14 @@ describe('[1.1] places', () => {
   });
 });
 
-describe('[1.2] people', () => {
-  test('[1.2.1] 19 people with unique ids, each in a Velo city', () => {
+describe('people', () => {
+  test('[test-t114] 19 people with unique ids, each in a Velo city', () => {
     assert.equal(veloPeople.length, 19);
     assert.ok(isUnique(veloPeople.map((p) => p.id)));
     assert.ok(veloPeople.every((p) => veloCities.some((c) => c.id === p.city)));
   });
 
-  test('[1.2.2] addresses on .example: staff at velo.example, the others at mail.example', () => {
+  test('[test-t115] addresses on .example: staff at velo.example, the others at mail.example', () => {
     for (const p of veloPeople) {
       assert.match(p.email, /^[a-z0-9.]+@(velo|mail)\.example$/);
       assert.equal(p.email.endsWith('@velo.example'), p.isStaff, p.id);
@@ -131,7 +131,7 @@ describe('[1.2] people', () => {
     }
   });
 
-  test('[1.2.3] one name without a family name; phones only in the range kept for fiction', () => {
+  test('[test-t116] one name without a family name; phones only in the range kept for fiction', () => {
     assert.deepEqual(
       veloPeople.filter((p) => p.familyName === undefined).map((p) => p.id),
       ['wulandari'],
@@ -142,8 +142,8 @@ describe('[1.2] people', () => {
   });
 });
 
-describe('[1.3] catalog', () => {
-  test('[1.3.1] 8 brands, one per category, 4 models each, in the categories of the literal', () => {
+describe('catalog', () => {
+  test('[test-t117] 8 brands, one per category, 4 models each, in the categories of the literal', () => {
     assert.equal(veloBrands.length, 8);
     assert.deepEqual(
       [...new Set(veloBrands.map((b) => b.category))].sort(),
@@ -157,7 +157,7 @@ describe('[1.3] catalog', () => {
     assert.ok(isUnique(veloModels.map((m) => m.id)));
   });
 
-  test('[1.3.2] the IBANs of the suppliers have valid check digits', () => {
+  test('[test-t118] the IBANs of the suppliers have valid check digits', () => {
     const ibans = veloSuppliers.flatMap((s) => (s.iban === undefined ? [] : [s.iban]));
     assert.equal(ibans.length, 3);
     assert.ok(ibans.every(isIbanValid), ibans.join(', '));
@@ -167,7 +167,7 @@ describe('[1.3] catalog', () => {
     assert.equal(veloText.iban('TR', 1).length, 26);
   });
 
-  test('[1.3.3] every colour is named in the same languages; reviews name real models and people', () => {
+  test('[test-t119] every colour is named in the same languages; reviews name real models and people', () => {
     const languages = Object.keys(veloColours[0]?.names ?? {}).sort();
     assert.equal(languages.length, 13);
     assert.ok(veloColours.every((c) => Object.keys(c.names).sort().join() === languages.join()));
@@ -183,13 +183,13 @@ describe('[1.3] catalog', () => {
     }
   });
 
-  test('[1.3.4] the test cards pass the Luhn check', () => {
+  test('[test-t120] the test cards pass the Luhn check', () => {
     assert.ok(veloTestCards.every((c) => isLuhnValid(c.number)));
   });
 });
 
-describe('[1.4] logos', () => {
-  test('[1.4.1] every logo says it is fictional; only the chain writes its name', () => {
+describe('logos', () => {
+  test('[test-t121] every logo says it is fictional; only the chain writes its name', () => {
     assert.equal(veloLogos.ids.length, 14);
     for (const id of veloLogos.ids) {
       const svg = readFileSync(veloLogos.fileOf(id), 'utf8');
@@ -199,7 +199,7 @@ describe('[1.4] logos', () => {
     }
   });
 
-  test('[1.4.2] an unknown id is a developer error', () => {
+  test('[test-t122] an unknown id is a developer error', () => {
     assert.equal(
       codeOf(() => veloLogos.fileOf('nope')),
       'leyyo.test.velo.logo-unknown',
@@ -211,7 +211,7 @@ describe('[1.4] logos', () => {
   });
 });
 
-describe('[1.5] factories', () => {
+describe('factories', () => {
   beforeEach(() => {
     veloFactories.bikes.$testReset();
     veloFactories.orders.$testReset();
@@ -219,14 +219,14 @@ describe('[1.5] factories', () => {
     veloFactories.repairTickets.$testReset();
   });
 
-  test('[1.5.1] the same records on every run', () => {
+  test('[test-t123] the same records on every run', () => {
     const first = veloFactories.bikes.count(5).make();
     veloFactories.bikes.$testReset();
     assert.deepEqual(veloFactories.bikes.count(5).make(), first);
     assert.match(first[0]?.frameNumber ?? '', /^VL-2026-000001$/);
   });
 
-  test('[1.5.2] an order is priced in its branch currency, whole in its minor unit', () => {
+  test('[test-t124] an order is priced in its branch currency, whole in its minor unit', () => {
     for (const order of veloFactories.orders.count(17).make()) {
       const branch = veloBranches.find((b) => b.id === order.branch);
       const city = veloCities.find((c) => c.id === branch?.city);
@@ -237,7 +237,7 @@ describe('[1.5] factories', () => {
     }
   });
 
-  test('[1.5.3] states and the other factories', () => {
+  test('[test-t125] states and the other factories', () => {
     assert.equal(veloFactories.orders.state('paid').make().status, 'paid');
     assert.equal(veloFactories.repairTickets.state('done').make().status, 'done');
     const rental = veloFactories.rentals.state('returned').make();
@@ -245,7 +245,7 @@ describe('[1.5] factories', () => {
     assert.ok(veloModels.some((m) => m.id === rental.model && m.category === 'e-bike'));
   });
 
-  test('[1.5.4] a factory of a DTO samples its fields; the Velo orders bring their own currencies (site card test-data)', () => {
+  test('[test-t126] a factory of a DTO samples its fields; the Velo orders bring their own currencies (site card test-data)', () => {
     assert.equal(list.length, 20);
     for (const order of list) {
       assert.equal(typeof order.branch, 'string');
@@ -262,8 +262,8 @@ describe('[1.5] factories', () => {
   });
 });
 
-describe('[1.6] text', () => {
-  test('[1.6.1] ASCII spellings of the names', () => {
+describe('text', () => {
+  test('[test-t127] ASCII spellings of the names', () => {
     assert.equal(veloText.ascii('Yıldırım'), 'yildirim');
     assert.equal(veloText.ascii('Weißenborn'), 'weissenborn');
     assert.equal(veloText.ascii('Østergaard'), 'ostergaard');

@@ -32,14 +32,14 @@ import { NotFoundError } from '@leyyo/core';
 import { testKit } from '@leyyo/test';
 import { vitestKit } from '@leyyo/test/vitest';
 
-describe('[1.1] orders', () => {
+describe('orders', () => {
   const repo = vitestKit.mockOf(OrderRepo);
   const app = vitestKit.useTestApp({
     config: { ORDERS_CURRENCY: 'TRY' },
     overrides: [{ key: OrderRepo, provider: { useValue: repo } }],
   });
 
-  test('[1.1.1] a missing order is a 404', async () => {
+  test('[orders-t1] a missing order is a 404', async () => {
     repo.find.mockReturnValue(undefined);
     const result = await app().call(OrderController, 'get', { id: 'x' });
     testKit.assertFailure(result, NotFoundError, { entity: 'order' });
@@ -210,7 +210,7 @@ the package registers once per process, and a second copy fails at once with
 import { guardSuite } from '@leyyo/test/vitest';
 
 guardSuite(2, '@leyyo/graphdb-neo4j', () => import('@leyyo/graphdb-neo4j'));
-// [2.1] one copy per process: [2.1.1] registered, [2.1.2] a second copy is refused
+// one copy per process: registered, and a second copy is refused
 ```
 
 `load` imports the package from the test file, so it resolves as the test does (from the source
@@ -220,8 +220,7 @@ area it builds on) are forgotten by the guard one by one, so no list of them is 
 ### `dataSourceContractSuite(file, target)`
 
 The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
-drivers, usually the memory driver or a fake of the base package. Sections `[file.1]` to
-`[file.9]`: the pool (by name, `main`, not found, duplicate names), the setup (attached once,
+drivers, usually the memory driver or a fake of the base package. Its sections: the pool (by name, `main`, not found, duplicate names), the setup (attached once,
 kebab-case names, `.optional()` once, required options), the host (opens and closes, a lost setup
 and a required connection that cannot open stop the start), only the application attaches
 (`prv.6.5`, `prv.6.6`), optional connections (the start goes on, calls fail fast, the connection

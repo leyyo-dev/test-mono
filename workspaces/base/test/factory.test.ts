@@ -44,12 +44,12 @@ beforeEach(() => {
   saved.length = 0;
 });
 
-describe('[13.1] make', () => {
-  test('[13.1.1] one record without count, built from its context', () => {
+describe('make', () => {
+  test('[test-t47] one record without count, built from its context', () => {
     testMatch.same(orders.make(), { id: 'o-1', total: 0, status: 'open' });
   });
 
-  test('[13.1.2] an array with count, the index from 0 in each call', () => {
+  test('[test-t48] an array with count, the index from 0 in each call', () => {
     const many = orders.count(3).make();
     testMatch.same(
       many.map((o) => [o.id, o.total]),
@@ -62,7 +62,7 @@ describe('[13.1] make', () => {
     testMatch.same(orders.count(0).make(), []);
   });
 
-  test('[13.1.3] a count that is no whole number of 0 or more is a developer error', () => {
+  test('[test-t49] a count that is no whole number of 0 or more is a developer error', () => {
     assert.equal(
       codeOf(() => orders.count(-1)),
       'leyyo.test.factory.count-invalid',
@@ -74,8 +74,8 @@ describe('[13.1] make', () => {
   });
 });
 
-describe('[13.2] states', () => {
-  test('[13.2.1] a state changes the built record', () => {
+describe('states', () => {
+  test('[test-t50] a state changes the built record', () => {
     const many = orders.count(2).state('paid').make();
     testMatch.same(
       many.map((o) => o.status),
@@ -83,12 +83,12 @@ describe('[13.2] states', () => {
     );
   });
 
-  test('[13.2.2] several states apply in order, also over calls of state', () => {
+  test('[test-t51] several states apply in order, also over calls of state', () => {
     const order = orders.state('paid', 'trashed').state('big').make();
     testMatch.same(order, { id: 'o-1', total: 1000, status: 'paid', deletedAt: new Date(0) });
   });
 
-  test('[13.2.3] an unknown state is a developer error naming the states', () => {
+  test('[test-t52] an unknown state is a developer error naming the states', () => {
     let error: unknown;
     try {
       orders.state('gone' as 'paid');
@@ -106,8 +106,8 @@ describe('[13.2] states', () => {
   });
 });
 
-describe('[13.3] overrides', () => {
-  test('[13.3.1] an object wins last, after the states', () => {
+describe('overrides', () => {
+  test('[test-t53] an object wins last, after the states', () => {
     testMatch.same(orders.state('big').make({ total: 99 }), {
       id: 'o-1',
       total: 99,
@@ -115,7 +115,7 @@ describe('[13.3] overrides', () => {
     });
   });
 
-  test('[13.3.2] a function gets the built record and its context', () => {
+  test('[test-t54] a function gets the built record and its context', () => {
     const many = orders
       .count(2)
       .state('big')
@@ -130,8 +130,8 @@ describe('[13.3] overrides', () => {
   });
 });
 
-describe('[13.4] create', () => {
-  test('[13.4.1] builds the records and saves them through persist in one call', async () => {
+describe('create', () => {
+  test('[test-t55] builds the records and saves them through persist in one call', async () => {
     const many = await orders.count(3).state('paid').create({ total: 5 });
     assert.equal(saved.length, 1);
     testMatch.same(saved[0], many);
@@ -145,13 +145,13 @@ describe('[13.4] create', () => {
     );
   });
 
-  test('[13.4.2] one record without count', async () => {
+  test('[test-t56] one record without count', async () => {
     const order = await orders.create();
     testMatch.same(order, { id: 'o-1', total: 0, status: 'open' });
     testMatch.same(saved, [[order]]);
   });
 
-  test('[13.4.3] without persist it is a developer error and builds nothing', async () => {
+  test('[test-t57] without persist it is a developer error and builds nothing', async () => {
     const plain = defineFactory<Order>({
       build: ({ sequence }) => ({ id: String(sequence), total: 0, status: 'open' }),
     });
@@ -163,8 +163,8 @@ describe('[13.4] create', () => {
   });
 });
 
-describe('[13.5] sequence', () => {
-  test('[13.5.1] counts across the calls and builders of one factory', async () => {
+describe('sequence', () => {
+  test('[test-t58] counts across the calls and builders of one factory', async () => {
     orders.make();
     orders.count(2).state('paid').make();
     await orders.create();
@@ -172,7 +172,7 @@ describe('[13.5] sequence', () => {
     assert.equal(orders.nextSequence, 6);
   });
 
-  test('[13.5.2] each factory has its own', () => {
+  test('[test-t59] each factory has its own', () => {
     const other = defineFactory<Order>({
       build: ({ sequence }) => ({ id: `p-${String(sequence)}`, total: 0, status: 'open' }),
     });
@@ -180,7 +180,7 @@ describe('[13.5] sequence', () => {
     assert.equal(other.make().id, 'p-1');
   });
 
-  test('[13.5.3] $testReset and the resets of testResets start it at 1 again', async () => {
+  test('[test-t60] $testReset and the resets of testResets start it at 1 again', async () => {
     orders.count(3).make();
     orders.$testReset();
     assert.equal(orders.make().id, 'o-1');
@@ -190,8 +190,8 @@ describe('[13.5] sequence', () => {
   });
 });
 
-describe('[13.6] builders', () => {
-  test('[13.6.1] every step answers a new builder; the factory and a kept builder stay as they were', () => {
+describe('builders', () => {
+  test('[test-t61] every step answers a new builder; the factory and a kept builder stay as they were', () => {
     const paid = orders.state('paid');
     const three = paid.count(3);
     const big = three.state('big');
@@ -213,8 +213,8 @@ class CustomerDto {
   @Field('leyyo.core.Integer') age!: number;
 }
 
-describe('[13.7] definition', () => {
-  test('[13.7.1] a type without build samples the DTO through @leyyo/doc, other values per record', () => {
+describe('definition', () => {
+  test('[test-t62] a type without build samples the DTO through @leyyo/doc, other values per record', () => {
     const customers = defineFactory({ type: CustomerDto });
     const many = customers.count(3).make({ age: 7 });
     for (const customer of many) {
@@ -224,13 +224,13 @@ describe('[13.7] definition', () => {
     assert.equal(new Set(many.map((c) => c.name)).size, 3);
   });
 
-  test('[13.7.2] a type by its FQN, the same values as by class for the same sequence', () => {
+  test('[test-t63] a type by its FQN, the same values as by class for the same sequence', () => {
     const byName = defineFactory<CustomerDto>({ type: 'com.test.factory.Customer' });
     const byClass = defineFactory({ type: CustomerDto });
     testMatch.same(byName.make(), byClass.make());
   });
 
-  test('[13.7.3] neither build nor type is a developer error', () => {
+  test('[test-t64] neither build nor type is a developer error', () => {
     assert.equal(
       codeOf(() => defineFactory({} as FactoryDefinition<Order>)),
       'leyyo.test.factory.build-missing',

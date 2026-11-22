@@ -7,7 +7,7 @@ import { SqlSqlite } from '@leyyo/sql-sqlite';
 import { testKit, type TestApp } from '@leyyo/test';
 import { OrderRemote } from './fixture.ts';
 
-describe('[3.1] remote: true', () => {
+describe('remote: true', () => {
   let app: TestApp | undefined;
 
   afterEach(async () => {
@@ -15,7 +15,7 @@ describe('[3.1] remote: true', () => {
     app = undefined;
   });
 
-  test('[3.1.1] a remote of the service calls the service itself, through the in-memory server', async () => {
+  test('[test-t81] a remote of the service calls the service itself, through the in-memory server', async () => {
     app = await testKit.app({ http: { contextPath: 'orders-api' }, remote: true });
     const remote = app.get(OrderRemote);
     testMatch.like(await remote.get({ id: 'o1' }), {
@@ -28,7 +28,7 @@ describe('[3.1] remote: true', () => {
     testMatch.like(error.params, { entity: 'order', id: 'none' });
   });
 
-  test('[3.1.2] remote needs the in-memory server', async () => {
+  test('[test-t82] remote needs the in-memory server', async () => {
     await assert.rejects(
       testKit.app({ http: false, remote: true }),
       testMatch.error({
@@ -38,8 +38,8 @@ describe('[3.1] remote: true', () => {
   });
 });
 
-describe('[3.2] SQLite in memory for SQL', () => {
-  test('[3.2.1] a test attaches SQLite :memory: in setup; stop forgets it', async () => {
+describe('SQLite in memory for SQL', () => {
+  test('[test-t83] a test attaches SQLite :memory: in setup; stop forgets it', async () => {
     const app = await testKit.app({
       setup: () => {
         SqlSqlite.create().configure({ file: ':memory:' }).attach();

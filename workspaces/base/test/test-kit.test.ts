@@ -48,7 +48,7 @@ class ShopSettings {
   @Field('leyyo.core.Integer') limit = 10;
 }
 
-describe('[1.1] testKit.app', () => {
+describe('testKit.app', () => {
   let app: TestApp | undefined;
 
   afterEach(async () => {
@@ -56,7 +56,7 @@ describe('[1.1] testKit.app', () => {
     app = undefined;
   });
 
-  test('[1.1.1] calls an endpoint through the pipeline: the output whitelist drops unknown fields', async () => {
+  test('[test-t87] calls an endpoint through the pipeline: the output whitelist drops unknown fields', async () => {
     app = await testKit.app({ config: { ORDERS_CURRENCY: 'TRY' } });
     const result = await app.call(OrderController, 'get', { id: 'o1' });
     testMatch.like(result, { ok: true, body: { id: 'o1', total: 12.5, currency: 'TRY' } });
@@ -64,7 +64,7 @@ describe('[1.1] testKit.app', () => {
     assert.equal(lifecycle.state, 'running');
   });
 
-  test('[1.1.2] a failed call is an error result; errorOf gives its class and params', async () => {
+  test('[test-t88] a failed call is an error result; errorOf gives its class and params', async () => {
     app = await testKit.app();
     const result = await app.call(OrderController, 'get', { id: 'none' });
     const error = testKit.errorOf(result);
@@ -76,7 +76,7 @@ describe('[1.1] testKit.app', () => {
     );
   });
 
-  test('[1.1.3] overrides replace a provider, before the start and while running', async () => {
+  test('[test-t89] overrides replace a provider, before the start and while running', async () => {
     const fake = { find: (id: string) => ({ id, total: 1, secret: 'x' }) };
     app = await testKit.app({ overrides: [{ key: OrderRepo, provider: { useValue: fake } }] });
     testMatch.like(await app.call(OrderController, 'get', { id: 'any' }), {
@@ -88,7 +88,7 @@ describe('[1.1] testKit.app', () => {
     assert.equal(app.get(OrderRepo), later);
   });
 
-  test('[1.1.4] inject sends a request to the in-memory HTTP server', async () => {
+  test('[test-t90] inject sends a request to the in-memory HTTP server', async () => {
     app = await testKit.app({ http: { contextPath: 'orders-api' } });
     const found = await app.inject({ method: 'GET', path: '/orders-api/orders/o1' });
     assert.equal(found.status, 200);
@@ -98,19 +98,19 @@ describe('[1.1] testKit.app', () => {
     assert.ok(testKit.errorOf(missing) instanceof NotFoundError);
   });
 
-  test('[1.1.5] without http, inject is a developer error', async () => {
+  test('[test-t91] without http, inject is a developer error', async () => {
     app = await testKit.app({ classes: [OrderController, OrderRepo], http: false });
     assert.throws(() => app?.inject({ method: 'GET', path: '/x' }), { message: /no HTTP server/ });
   });
 
-  test('[1.1.6] classes give the application a container of its own', async () => {
+  test('[test-t92] classes give the application a container of its own', async () => {
     app = await testKit.app({ classes: [OrderController, OrderRepo, HttpServerHost] });
     assert.notEqual(app.container, container);
     assert.ok(app.get(OrderRepo) instanceof OrderRepo);
     assert.equal(lifecycle.state, 'define');
   });
 
-  test('[1.1.7] run opens a test context with the given correlation id', async () => {
+  test('[test-t93] run opens a test context with the given correlation id', async () => {
     app = await testKit.app();
     const { asl } = await import('@leyyo/core');
     assert.equal(
@@ -119,7 +119,7 @@ describe('[1.1] testKit.app', () => {
     );
   });
 
-  test('[1.1.8] stop runs every reset, and a second stop does nothing', async () => {
+  test('[test-t94] stop runs every reset, and a second stop does nothing', async () => {
     app = await testKit.app({ overrides: [{ key: OrderRepo, provider: { useValue: {} } }] });
     await app.stop();
     await app.stop();
@@ -129,8 +129,8 @@ describe('[1.1] testKit.app', () => {
   });
 });
 
-describe('[1.2] testKit.errorOf', () => {
-  test('[1.2.1] a success has no error; a thrown native error is wrapped', () => {
+describe('testKit.errorOf', () => {
+  test('[test-t95] a success has no error; a thrown native error is wrapped', () => {
     assert.equal(
       testKit.errorOf({ ok: true, body: 1, durationMs: 0, durationKind: 'fast' }),
       undefined,
@@ -140,7 +140,7 @@ describe('[1.2] testKit.errorOf', () => {
     assert.equal(testKit.errorOf('text'), undefined);
   });
 
-  test('[1.2.2] a reply of 400 or more is a failure, also without an error body', () => {
+  test('[test-t96] a reply of 400 or more is a failure, also without an error body', () => {
     const empty = testKit.errorOf({ status: 500, headers: {}, body: undefined });
     assert.ok(empty instanceof InternalServerError);
     testMatch.like(empty.params, { status: 500 });
@@ -152,7 +152,7 @@ describe('[1.2] testKit.errorOf', () => {
   });
 });
 
-describe('[1.3] call context and settings', () => {
+describe('call context and settings', () => {
   let app: TestApp | undefined;
 
   afterEach(async () => {
@@ -160,7 +160,7 @@ describe('[1.3] call context and settings', () => {
     app = undefined;
   });
 
-  test('[1.3.1] call runs with the given correlation id and context values', async () => {
+  test('[test-t97] call runs with the given correlation id and context values', async () => {
     app = await testKit.app();
     const result = await app.call(ContextController, 'read', undefined, {
       correlationId: 'c-42',
@@ -169,12 +169,12 @@ describe('[1.3] call context and settings', () => {
     testMatch.like(result, { ok: true, body: { correlationId: 'c-42', tenantId: 't1' } });
   });
 
-  test('[1.3.2] settings values reach their class through its types', async () => {
+  test('[test-t98] settings values reach their class through its types', async () => {
     app = await testKit.app({ settings: { 'test.kit.ShopSettings': { limit: '5' } } });
     assert.equal(settings.get(ShopSettings).limit, 5);
   });
 
-  test('[1.3.3] a settings value its type refuses stops the start', async () => {
+  test('[test-t99] a settings value its type refuses stops the start', async () => {
     await assert.rejects(
       testKit.app({ settings: { 'test.kit.ShopSettings': { limit: 'many' } } }),
       testMatch.error({ name: 'ConfigLoadError' }),

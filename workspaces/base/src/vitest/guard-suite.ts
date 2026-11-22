@@ -12,7 +12,7 @@ const MAX_RELOADS = 50;
 /**
  * The tests every package has for its guard (`src/guard.ts`, the first import of its `index.ts`):
  * it is registered once per process, and a second copy fails at once with a duplicate-package
- * error that names it. `file` is the number of the test file (`[file.1]`); `load` imports the
+ * error that names it. `_file`, the number of the test file, is kept for the callers; `load` imports the
  * package from the test file, so it resolves as the test does:
  *
  * ```ts
@@ -23,8 +23,8 @@ const MAX_RELOADS = 50;
  * on) are forgotten by the guard one by one before the package's own copy is checked; packages
  * from the registry are not loaded again.
  */
-export function guardSuite(file: number, packageName: string, load: () => Promise<unknown>): void {
-  new GuardSuite(packageName, load).define(`${String(file)}.1`);
+export function guardSuite(_file: number, packageName: string, load: () => Promise<unknown>): void {
+  new GuardSuite(packageName, load).define();
 }
 
 /** The tests of `guardSuite` for one package. */
@@ -34,18 +34,18 @@ class GuardSuite {
     private readonly _load: () => Promise<unknown>,
   ) {}
 
-  /** Defines the suite `[id]`. */
-  define(id: string): void {
+  /** Defines the suite. */
+  define(): void {
     const packageName = this._packageName;
-    describe(`[${id}] one copy per process`, () => {
-      test(`[${id}.1] the key is set on globalThis under the shared symbol`, async () => {
+    describe(`one copy per process`, () => {
+      test(`[test-t42] the key is set on globalThis under the shared symbol`, async () => {
         await this._load();
         const key = Symbol.for(`${packageName}/registry`);
         assert.equal((globalThis as Record<symbol, unknown>)[key], true);
         assert.equal(packageGuard.has(packageName), true);
       });
 
-      test(`[${id}.2] importing the package again throws a duplicate-package error with its name`, async () => {
+      test(`[test-t43] importing the package again throws a duplicate-package error with its name`, async () => {
         await this._load();
         const error = await this._loadAgain();
         testMatch.like(error, { code: DUPLICATE, params: { packageName } });

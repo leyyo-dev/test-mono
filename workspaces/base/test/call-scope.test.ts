@@ -55,7 +55,7 @@ class LedgerController {
   }
 }
 
-describe('[4.1] the call scope in tests', () => {
+describe('the call scope in tests', () => {
   let app: TestApp | undefined;
 
   afterEach(async () => {
@@ -64,7 +64,7 @@ describe('[4.1] the call scope in tests', () => {
     events.length = 0;
   });
 
-  test('[4.1.1] an HTTP request has one ledger, completed and released after it', async () => {
+  test('[test-t44] an HTTP request has one ledger, completed and released after it', async () => {
     app = await testKit.app();
     const reply = await app.inject({ method: 'GET', path: '/ledger' });
     testMatch.same(reply.body, { count: 2 });
@@ -73,13 +73,13 @@ describe('[4.1] the call scope in tests', () => {
     testMatch.same(events.slice(2), ['complete a,b', 'release']);
   });
 
-  test('[4.1.2] call goes through the same ends', async () => {
+  test('[test-t45] call goes through the same ends', async () => {
     app = await testKit.app();
     testMatch.like(await app.call(LedgerController, 'write'), { body: { count: 2 } });
     testMatch.same(events, ['complete a,b', 'release']);
   });
 
-  test('[4.1.3] inCall tests a service without a handler; a failure runs fail', async () => {
+  test('[test-t46] inCall tests a service without a handler; a failure runs fail', async () => {
     app = await testKit.app();
     const service = app.get(LedgerService);
     assert.equal(await app.inCall(() => service.record('x')), 1);
