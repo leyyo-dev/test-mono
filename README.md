@@ -37,7 +37,7 @@ The test kit of the Leyyo platform:
 What belongs to one area (a memory SQL database, a remote client on the in-memory server) lives
 in that area's own repository, under its `/testing` export; this repository holds only what every
 application needs. The design and its decisions are in `docs/design.md`, the next steps in
-`docs/todo.md`.
+`docs/todo.md` of leyyo/common-mono.
 
 ```bash
 npm ci
