@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
@@ -61,7 +61,7 @@
     "@leyyo/core": "^2.0.4",
     "@leyyo/doc": "^2.0.4",
     "@leyyo/http": "^2.0.18",
-    "@leyyo/server": "^2.0.0",
+    "@leyyo/server": "^2.0.24",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
@@ -87,7 +87,7 @@
     "@leyyo/core": "^2.0.67",
     "@leyyo/doc": "^2.0.4",
     "@leyyo/http": "^2.0.18",
-    "@leyyo/server": "^2.0.0",
+    "@leyyo/server": "^2.0.24",
     "@leyyo/sql": "^2.0.0",
     "@leyyo/sql-sqlite": "^2.0.0"
   }
