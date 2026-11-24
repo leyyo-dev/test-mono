@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.19",
+  "version": "2.0.20",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
@@ -9,13 +9,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/test-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/test-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/test-mono/issues"
+    "url": "https://github.com/leyyo-dev/test-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/test-mono.git",
+    "url": "git+https://github.com/leyyo-dev/test-mono.git",
     "directory": "workspaces/base"
   },
   "license": "ISC",

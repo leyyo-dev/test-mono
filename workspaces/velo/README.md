@@ -30,7 +30,7 @@ tests, samples and docs draw the same data from one place.
 > **Everything of Velo is made up**: the companies, brands, models, logos and people (common real
 > names given to made-up people), the streets, phone numbers, IBANs and the `.example` e-mail
 > addresses. Only the cities are real. Any likeness to a real company, product or person is by
-> chance. See [Velo is made up](https://github.com/leyyonet/test-mono/blob/main/docs/velo.md).
+> chance. See [Velo is made up](https://github.com/leyyo-dev/test-mono/blob/main/docs/velo.md).
 
 ```bash
 npm install --save-dev @leyyo/test-velo
