@@ -1,5 +1,6 @@
 import {
   asl,
+  CALL_REQUEST,
   callRunner,
   Container,
   compileHandler,
@@ -43,6 +44,14 @@ export interface TestHttpOptions {
 
 /** The context of one `call`: its correlation id, its values and a callback of the transport. */
 export interface TestCallOptions extends RunOptions {
+  /**
+   * Calls as the user of this bearer token: `{ as: token }` puts `authorization: Bearer <token>`
+   * into the call's request (`CALL_REQUEST`), where the security layer reads it, as an HTTP call
+   * would.
+   */
+  readonly as?: string;
+  /** Headers of the call's request (`CALL_REQUEST`), any case; `as` wins for `authorization`. */
+  readonly headers?: Readonly<Record<string, string>>;
   /** Runs in the call's context before the pipeline, after `correlationId` and `values` are set. */
   readonly prepare?: (ctx: HandlerContext) => void;
 }
@@ -210,13 +219,28 @@ export class TestAppImpl implements TestApp {
     input?: unknown,
     options: TestCallOptions = {},
   ): Promise<InvokeResult> {
-    const { correlationId, values = [], prepare } = options;
+    const { correlationId, values = [], prepare, as, headers } = options;
+    const request =
+      as === undefined && headers === undefined
+        ? undefined
+        : {
+            headers: {
+              ...Object.fromEntries(
+                Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+              ),
+              ...(as === undefined ? {} : { authorization: `Bearer ${as}` }),
+            },
+            query: {},
+          };
     return this._planOf(cls, member).invoke(input, (ctx) => {
       if (correlationId !== undefined) {
         asl.setCorrelationId(correlationId);
       }
       for (const [key, value] of values) {
         asl.set(key, value);
+      }
+      if (request !== undefined) {
+        ctx.setLocal(CALL_REQUEST, request);
       }
       prepare?.(ctx);
     });

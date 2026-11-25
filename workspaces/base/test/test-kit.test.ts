@@ -3,17 +3,20 @@ import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
+  CALL_REQUEST,
   container,
   defineAslRules,
   Field,
   HttpError,
   InternalServerError,
   lifecycle,
+  NoInput,
   NotFoundError,
   Output,
   Settings,
   settings,
   testResets,
+  type HandlerContext,
 } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller, HttpServerHost } from '@leyyo/server';
@@ -43,6 +46,17 @@ class ContextController {
   }
 }
 
+@Controller({ path: '/whoami' })
+class WhoamiController {
+  @Get()
+  @NoInput()
+  @Output('string')
+  read(_input: undefined, ctx: HandlerContext): string {
+    const headers = ctx.find(CALL_REQUEST)?.headers ?? {};
+    return `${headers['authorization'] ?? 'none'} ${headers['tenant'] ?? 'none'}`;
+  }
+}
+
 @Settings('test.kit.ShopSettings')
 class ShopSettings {
   @Field('leyyo.core.Integer') limit = 10;
@@ -62,6 +76,21 @@ describe('testKit.app', () => {
     testMatch.like(result, { ok: true, body: { id: 'o1', total: 12.5, currency: 'TRY' } });
     assert.equal(result.ok && (result.body as Record<string, unknown>)['secret'], undefined);
     assert.equal(lifecycle.state, 'running');
+  });
+
+  test('[test-t133] a call as a user carries its bearer token and headers in the call request', async () => {
+    app = await testKit.app();
+    testMatch.like(
+      await app.call(WhoamiController, 'read', undefined, {
+        as: 't-1',
+        headers: { Tenant: 'velo' },
+      }),
+      {
+        ok: true,
+        body: 'Bearer t-1 velo',
+      },
+    );
+    testMatch.like(await app.call(WhoamiController, 'read'), { ok: true, body: 'none none' });
   });
 
   test('[test-t88] a failed call is an error result; errorOf gives its class and params', async () => {
