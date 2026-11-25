@@ -143,10 +143,16 @@ class VitestKitImpl implements VitestKit {
     root.sweep(outer);
     const own = root.create(outer);
     // Stubbed through Vitest, which puts the values back; never written by hand (y:env.7.1).
-    vi.stubEnv('TMPDIR', own);
-    for (const [key, folder] of Object.entries(env)) {
-      vi.stubEnv(key, path.join(own, folder));
-    }
+    const stub = (): void => {
+      vi.stubEnv('TMPDIR', own);
+      for (const [key, folder] of Object.entries(env)) {
+        vi.stubEnv(key, path.join(own, folder));
+      }
+    };
+    stub();
+    // Again before every test: a test file that undoes its own stubs (vi.unstubAllEnvs in an
+    // afterEach) undoes these too, and its next tests would write into the machine's temp folder.
+    beforeEach(stub);
     afterAll(() => {
       vi.unstubAllEnvs();
       fs.rmSync(own, { recursive: true, force: true });
