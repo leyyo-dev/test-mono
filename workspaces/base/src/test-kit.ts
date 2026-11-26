@@ -94,7 +94,8 @@ class TestKitImpl implements TestKit {
     if (typeof outcome !== 'object' || outcome === null) {
       return undefined;
     }
-    if ('ok' in outcome) {
+    // A fetch Response has `ok` too, but also headers: it is read below by its status.
+    if ('ok' in outcome && !('headers' in outcome)) {
       return (outcome as InvokeResult).ok ? undefined : this._failureOf(outcome as InvokeResult);
     }
     if ('status' in outcome && 'headers' in outcome) {
@@ -175,7 +176,18 @@ class TestKitImpl implements TestKit {
   }
 
   private _failureOf(result: InvokeResult): BaseError | undefined {
-    return result.ok ? undefined : result.error;
+    if (result.ok) {
+      return undefined;
+    }
+    // A failed result without its error (a hand-made one) is a failure all the same.
+    const { error } = result as { readonly error?: BaseError };
+    return (
+      error ??
+      new (httpErrorRegistry.find(result.status) ?? HttpError)(
+        `HTTP ${String(result.status)} without an error`,
+        { status: result.status },
+      )
+    );
   }
 
   private _isPublicError(body: unknown): body is PublicError {

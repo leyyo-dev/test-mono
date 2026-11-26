@@ -169,6 +169,14 @@ describe('testKit.errorOf', () => {
     assert.equal(testKit.errorOf('text'), undefined);
   });
 
+  test('[test-t134] a fetch Response of 500 is a failure, not a success because it has ok', () => {
+    const failed = testKit.errorOf(new Response('oops', { status: 500 }));
+    assert.ok(failed instanceof InternalServerError);
+    assert.equal(testKit.errorOf(new Response('{}', { status: 200 })), undefined);
+    const handMade = testKit.errorOf({ ok: false, status: 404, durationMs: 0 });
+    assert.ok(handMade instanceof NotFoundError);
+  });
+
   test('[test-t96] a reply of 400 or more is a failure, also without an error body', () => {
     const empty = testKit.errorOf({ status: 500, headers: {}, body: undefined });
     assert.ok(empty instanceof InternalServerError);

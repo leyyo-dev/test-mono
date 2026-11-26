@@ -298,7 +298,12 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         `[test-t20] a setup left without attach() and its options stops the bootstrap`,
         async () => {
           bare?.('lost');
-          await assert.rejects(this._target.host().connect(), DeveloperError);
+          await assert.rejects(
+            this._target.host().connect(),
+            (e: unknown) =>
+              e instanceof DeveloperError &&
+              e.code === `leyyo.${this._target.area}.missing-options`,
+          );
         },
       );
 
@@ -352,6 +357,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         await assert.rejects(this._target.operate(spare), (e: unknown) => e instanceof unavailable);
         failOpen?.(spare, false);
         await vi.advanceTimersByTimeAsync(this._target.reopenMs ?? 1000);
+        // The host opened it again by itself, not the operation that follows (a lazy driver).
+        assert.equal(spare.isConnected, true);
         await this._target.operate(spare);
       });
 
@@ -611,7 +618,13 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         const connection = this._target.setup('metered').attach();
         this._onEnd(() => connection.close());
         await connection.connect();
+        // Only what the operation measures counts: a driver that measures its connect alone fails.
+        const before = this._callsOf(recorder, 'metered');
         await this._target.operate(connection);
+        assert.ok(
+          this._callsOf(recorder, 'metered') > before,
+          'the operation measured nothing labelled connection="metered"',
+        );
         const counted = this._measuredOf(recorder, 'counter', 'inc', 'metered');
         const timed = this._measuredOf(recorder, 'histogram', 'observe', 'metered');
         assert.ok(
@@ -635,6 +648,9 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
           m.calls.filter((c) => c.labels['connection'] === 'quiet'),
         );
         assert.deepEqual(measured, []);
+        // Plugged in, the next operation is measured: the silence above was the plug, not the driver.
+        await this._target.operate(connection);
+        assert.ok(this._callsOf(recorder, 'quiet') > 0, 'nothing measured after the plug');
       });
     });
   }
@@ -643,6 +659,14 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
    * The names of the metrics of `kind` that took an `op` labelled by `connection` in the
    * recorder.
    */
+  /** How many calls the recorder took labelled by `connection`, over every metric. */
+  private _callsOf(recorder: RecordingInfra, connection: string): number {
+    return [...recorder.metrics.values()].reduce(
+      (sum, m) => sum + m.calls.filter((c) => c.labels['connection'] === connection).length,
+      0,
+    );
+  }
+
   private _measuredOf(
     recorder: RecordingInfra,
     kind: 'counter' | 'histogram',
