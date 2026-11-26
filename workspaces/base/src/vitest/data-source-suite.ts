@@ -440,6 +440,23 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         });
       });
 
+      test(`[test-t137] a check given an aborted signal fails at once with the signal's reason`, async () => {
+        const recorder = this._plugInfra();
+        config.load({ sources: [EMPTY_CONFIG] });
+        this._target.setup('main').attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        const check = this._partOf(recorder, 'infra').checks.get(`${area}-main`);
+        const spec = this._partOf(check, `the check ${area}-main`);
+        // The health package aborts the signal when the check ran out of time; the check gives up
+        // then instead of waiting for the server or the driver's own timeout.
+        const reason = new ServiceUnavailableError('The health check ran out of time');
+        const controller = new AbortController();
+        controller.abort(reason);
+        await assert.rejects(spec.check(controller.signal), (e: unknown) => e === reason);
+      });
+
       test.runIf(failOpen !== undefined)(
         `[test-t27] an optional connection that cannot open is down, not critical and not required`,
         async () => {

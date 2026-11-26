@@ -310,12 +310,15 @@ export class FakeSourceHost {
       name: `fake-${source.name}`,
       critical: false,
       connection,
-      check: () =>
-        source.isConnected && !source.isDropped
-          ? Promise.resolve()
-          : Promise.reject(
-              new ServiceUnavailableError('The fake connection is down', { name: source.name }),
-            ),
+      // An aborted signal (the check ran out of time) is answered at once, with its reason.
+      check: (signal) =>
+        signal.aborted
+          ? Promise.reject(signal.reason as Error)
+          : source.isConnected && !source.isDropped
+            ? Promise.resolve()
+            : Promise.reject(
+                new ServiceUnavailableError('The fake connection is down', { name: source.name }),
+              ),
     });
   }
 

@@ -224,10 +224,13 @@ drivers, usually the memory driver or a fake of the base package. Its sections: 
 kebab-case names, `.optional()` once, required options), the host (opens and closes, a lost setup
 and a required connection that cannot open stop the start), only the application attaches
 (`prv.6.5`, `prv.6.6`), optional connections (the start goes on, calls fail fast, the connection
-comes back), health checks (non-critical, down, `required` and `usedBy`), the hooks of the area
-and of one connection (`opened`/`closed`, transports, override, `sourceHooks`, failing hooks), and
-the metrics (counted and timed by connection, nothing before a metrics package is plugged in). A
-section whose part of the target is left out (`bare`, `failOpen`, `inject`, `infra`) is skipped.
+comes back), closed and dropped connections (an operation after `close()` fails with the
+unavailable class; a connection cut from its server is down and unavailable, and comes back with
+it), health checks (non-critical, down, `required` and `usedBy`, an aborted signal answered at once
+with its reason), the hooks of the area and of one connection (`opened`/`closed`, transports,
+override, `sourceHooks`, failing hooks), and the metrics (counted and timed by connection, nothing
+before a metrics package is plugged in). A section whose part of the target is left out (`bare`,
+`failOpen`, `drop`, `inject`, `infra`) is skipped.
 
 An area registers its health checks and creates its metrics through the contracts of
 `@leyyo/core` (`healthChecks`, `metricFactory`), never through `@leyyo/app-infra`. Its test gives
@@ -250,6 +253,9 @@ dataSourceContractSuite(9, {
   failOpen: (db, isFailing) => {
     db.failOpen = isFailing ? fakeLibraryError('unavailable', 'refused') : undefined;
   },
+  drop: (db, isDropped) => {
+    db.isDropped = isDropped; // its pings and queries fail as the library's unreachable server
+  },
   inject: (name) => InjectGraph(name),
   infra: true, // or () => testTool.infra(), to plug a recorder of your own
   reset: () => {
@@ -264,7 +270,10 @@ dataSourceContractSuite(9, {
   no `@leyyo/app-infra`.
 - The health tests run the check the host registered (`{area}-{name}`): `UP` when it resolves,
   `DOWN` when it throws, `critical` from the check, `required` and `usedBy` from its
-  `connection`.
+  `connection`. A check called with an aborted signal rejects at once with the signal's reason,
+  so a check that only awaits its ping races the ping with the signal.
+- `drop` cuts an open connection from its server without closing it; give it only to the memory or
+  fake driver of the test, never to a run against a real server.
 - The metrics tests look for a counter `{area}_*_total` and a histogram `{area}_*_seconds` that
   measured with the label `connection`, and for nothing measured before the recorder is plugged
   in.
