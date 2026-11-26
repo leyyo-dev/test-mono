@@ -22,6 +22,9 @@ dataSourceContractSuite(11, {
   failOpen: (source, isFailing) => {
     source.isFailing = isFailing;
   },
+  drop: (source, isDropped) => {
+    source.isDropped = isDropped;
+  },
   inject: (name) => InjectFake(name),
   infra: true,
   reset: () => {

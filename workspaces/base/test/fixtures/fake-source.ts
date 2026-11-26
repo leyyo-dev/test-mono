@@ -63,6 +63,8 @@ export const fakeCoreMetrics = new FakeCoreMetrics();
 export class FakeSource {
   /** When set, opening fails as if the server could not be reached. */
   isFailing = false;
+  /** When set, the open connection's server does not answer, as after a network cut. */
+  isDropped = false;
   private _isConnected = false;
   private _openedAt = 0;
 
@@ -117,7 +119,7 @@ export class FakeSource {
 
   /** One query; refused while the connection is down. */
   query(): Promise<number> {
-    if (!this._isConnected) {
+    if (!this._isConnected || this.isDropped) {
       return Promise.reject(
         new ServiceUnavailableError('The fake connection is down', { name: this.name }),
       );
@@ -309,7 +311,7 @@ export class FakeSourceHost {
       critical: false,
       connection,
       check: () =>
-        source.isConnected
+        source.isConnected && !source.isDropped
           ? Promise.resolve()
           : Promise.reject(
               new ServiceUnavailableError('The fake connection is down', { name: source.name }),

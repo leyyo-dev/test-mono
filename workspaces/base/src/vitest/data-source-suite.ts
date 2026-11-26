@@ -109,6 +109,12 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
    */
   readonly failOpen?: (connection: C, isFailing: boolean) => void;
   /**
+   * Cuts an open `connection` from its server as a network or a restart would (`true`), or lets
+   * the server answer again (`false`), without closing the connection; leave it out when the
+   * driver cannot fake it. The tests of a connection dropped after it opened need it.
+   */
+  readonly drop?: (connection: C, isDropped: boolean) => void;
+  /**
    * How long an optional connection that could not open waits before it is tried again, in
    * milliseconds; 1000 by default (`connections` of `@leyyo/core`).
    */
@@ -209,6 +215,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     this._host();
     this._attachGuard();
     this._optional();
+    this._dropped();
     this._health();
     this._areaHooks();
     this._ownHooks();
@@ -373,6 +380,46 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.deepEqual([main.isConnected, spare.isConnected], [true, false]);
         await this._target.operate(main);
       });
+    });
+  }
+
+  /** A connection closed, or cut from its server after it opened. */
+  private _dropped(): void {
+    const { drop, unavailable } = this._target;
+    const isCore = this._target.infra !== undefined;
+    describe(`a connection that is closed or dropped`, () => {
+      test(`[test-t135] an operation after close() fails with the unavailable class`, async () => {
+        config.load({ sources: [EMPTY_CONFIG] });
+        const connection = this._target.setup('closed').attach();
+        await connection.connect();
+        await connection.close();
+        await assert.rejects(
+          this._target.operate(connection),
+          (e: unknown) => e instanceof unavailable,
+        );
+      });
+
+      test.runIf(drop !== undefined && isCore)(
+        `[test-t136] a connection dropped after it opened is down and unavailable, and comes back with its server`,
+        async () => {
+          this._plugInfra();
+          config.load({ sources: [EMPTY_CONFIG] });
+          const main = this._target.setup('main').attach();
+          const host = this._target.host();
+          this._onEnd(() => host.close());
+          await host.connect();
+          drop?.(main, true);
+          testMatch.like(await this._componentOf(`${this._target.area}-main`), { status: 'DOWN' });
+          await assert.rejects(
+            this._target.operate(main),
+            (e: unknown) => e instanceof unavailable,
+          );
+          drop?.(main, false);
+          // The health probe opens it again (`isConnected ? ping() : connect()`).
+          testMatch.like(await this._componentOf(`${this._target.area}-main`), { status: 'UP' });
+          await this._target.operate(main);
+        },
+      );
     });
   }
 
