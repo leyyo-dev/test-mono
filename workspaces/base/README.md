@@ -67,7 +67,13 @@ describe('orders', () => {
     for the timeout); a JSON body that does not parse reaches the server as text.
   - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
     too (`HttpServerHost`). Without it the application uses the global ones, as in production.
-  - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default.
+  - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default. The
+    capture begins before the start, so `app.logs` also holds the lines written while the
+    application starts (the warning of a `.native` override, "A knex shares a SQL connection").
+    Read them there, not through `logger.$testCapture()` of `@leyyo/core`: every call of it
+    begins a new capture in a new array. Called before `testKit.app(...)`, the kit's capture
+    replaces it and its array stays empty; called after, its array sees only the lines from then
+    on, and `app.logs` gets no more lines.
 - The application: `get(key)`, `override(key, provider)` (the next resolution gets it; instances
   that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;

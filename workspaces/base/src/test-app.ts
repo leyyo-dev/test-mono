@@ -100,7 +100,11 @@ export interface TestAppOptions {
 export interface TestApp {
   /** The container the application resolves from. */
   readonly container: Container;
-  /** The captured log lines, oldest first; empty when `captureLogs` is off. */
+  /**
+   * The captured log lines, oldest first, the ones written while the application starts too;
+   * empty when `captureLogs` is off. A later `logger.$testCapture()` begins a capture of its own,
+   * and this list gets no more lines.
+   */
   readonly logs: readonly LogRecord[];
   /** The instance or value of `key`. */
   get<T>(key: InjectionKey<T>): T;
