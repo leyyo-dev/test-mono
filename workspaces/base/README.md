@@ -252,7 +252,7 @@ area it builds on) are forgotten by the guard one by one, so no list of them is 
 ### `dataSourceContractSuite(file, target)`
 
 The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
-drivers, usually the memory driver or a fake of the base package. Its sections: the pool (by name, `main`, not found, duplicate names), the setup (attached once,
+drivers, usually the memory driver or a fake of the base package. It needs `@leyyo/core` 2.0.111 or later. Its sections: the pool (by name, `main`, not found, duplicate names), the setup (attached once,
 kebab-case names, `.optional()` once, required options), the host (opens and closes, a lost setup
 and a required connection that cannot open stop the start), only the application attaches
 (`prv.6.5`, `prv.6.6`), optional connections (the start goes on, calls fail fast, the connection
@@ -261,15 +261,15 @@ unavailable class; a connection cut from its server is down and unavailable, and
 it), health checks (non-critical, down, `required` and `usedBy`, an aborted signal answered at once
 with its reason), the hooks of the area and of one connection (`opened`/`closed`, transports,
 override, `sourceHooks`, failing hooks), and the metrics (counted and timed by connection, nothing
-before a metrics package is plugged in). A section whose part of the target is left out (`bare`,
-`failOpen`, `drop`, `inject`, `infra`) is skipped.
+before a metrics package is plugged in), and with `lazy` a connection that opens on its first use
+(`dsr.3.8`). A section whose part of the target is left out (`bare`, `failOpen`, `drop`, `inject`,
+`infra`, `lazy`) is skipped.
 
 An area registers its health checks and creates its metrics through the contracts of
 `@leyyo/core` (`healthChecks`, `metricFactory`), never through `@leyyo/app-infra`. Its test gives
 `infra`, and the suite reads them from the recorder of `@leyyo/core/testing` (`testTool.infra()`):
 
 ```ts
-import { connections } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { dataSourceContractSuite } from '@leyyo/test/vitest';
 
@@ -290,8 +290,18 @@ dataSourceContractSuite(9, {
   },
   inject: (name) => InjectGraph(name),
   infra: true, // or () => testTool.infra(), to plug a recorder of your own
+  lazy: {
+    setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://', eager: false }),
+    native: (db) => db.native,
+    hold: (db) => {
+      let release = (): void => undefined;
+      db.openGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      return () => release();
+    },
+  },
   reset: () => {
-    connections.$testReset();
     graphdbMetrics.$testReset(); // forgets its metrics; they are created again at their first use
   },
 });
@@ -309,12 +319,30 @@ dataSourceContractSuite(9, {
 - The metrics tests look for a counter `{area}_*_total` and a histogram `{area}_*_seconds` that
   measured with the label `connection`, and for nothing measured before the recorder is plugged
   in.
+- `setup` is the eager one: the contract expects it to open at bootstrap, so a driver that opens on
+  its first use is given there with `eager: true`. Its lazy open is tested through `lazy`:
+  - `lazy.setup(name)` gives a setup of the same driver that opens on its first use (`eager:
+false`), not attached.
+  - `[test-t150]`: after the host connects, the connection is not open, `connections` marks it
+    idle, and (with `infra`) its health check is `UP` with `details: { connection: 'idle' }`; no
+    `opened` hook fires. With `lazy.native`, reading it before the first use is the developer
+    error `leyyo.{area}.not-open`.
+  - `[test-t151]`: two first operations started together open it once (one `opened` hook), it is
+    no longer idle, `native` answers and the health check is no longer idle; it closes at shutdown
+    and an operation after that fails with the unavailable class. With `lazy.hold`, the open is
+    held until the function it returns is called, so both operations surely wait on the one open
+    that began; the area's fake or memory driver exposes a promise for it (`db.openGate`) that its
+    `connect()` awaits. Without `hold` the operations are only started together.
+  - `[test-t152]`, with `failOpen`: the start does not open it, so a server that is down does not
+    stop the start; the first operation fails with the unavailable class and the next one, once
+    the server is back, opens it.
+  - Leave `native` out for a driver without one, `hold` for one that cannot hold its open.
 - After every test, after `reset`, the suite resets `healthChecks`, `metricFactory` and
   `drainNeeds`. So an area creates its metrics at their first use (not at import) and its own
   `$testReset` forgets them, or they would stay unbound after the first test.
 
 After every test the suite closes the hosts and connections it opened, then resets the pool,
-`sourceHooks`, `config` and the target's own `reset` (and with `infra` the three contracts of the
+`connections`, `sourceHooks`, `config` and the target's own `reset` (and with `infra` the three contracts of the
 core).
 
 ## Databases and other areas

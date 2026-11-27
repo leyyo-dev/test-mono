@@ -8,7 +8,8 @@ needs it.
 ## Dependencies
 
 - `@leyyo/core` comes from the registry; it is a peer dependency of every package, and a dev
-  dependency for its own tests. The kit needs the version with `testResets`.
+  dependency for its own tests, at 2.0.111 or later: the version with `testResets` and with the
+  idle connections of `connections` that the lazy part of `dataSourceContractSuite` reads.
 - `@leyyo/server`, `vitest` and `vite` are optional peer dependencies of `@leyyo/test`: the kit
   loads `@leyyo/server` only when the test loaded it, and only `@leyyo/test/vitest` imports
   `vitest` and `vite` (`vitestConditions` reads Vite's `defaultServerConditions`).

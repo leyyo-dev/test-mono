@@ -171,7 +171,7 @@ dataSourceContractSuite(9, {
   operate: (db) => db.execute('RETURN 1'),
   unavailable: GraphUnavailableError,
   infra: true,
-  reset: () => connections.$testReset(),
+  reset: () => graphdbMetrics.$testReset(),
 });
 ```
 
@@ -303,3 +303,38 @@ slugs.isTaken.mockResolvedValueOnce(true);
 - `await` on a mocked `async` method never meets a plain `undefined` where a promise was due.
 
 **test-u148** test-t139, test-t140, test-t141, test-t142, test-t143, test-t144, test-t145, test-t146, test-t147
+
+## A driver that opens on its first use, held to the same contract (2026-11-27)
+
+**Situation.** A service has a graph driver used by one nightly job. Opening it at bootstrap costs
+a connection on every pod, and a graph server that is down would stop the start for a job that
+runs once a day. The driver opens on its first query instead (`eager: false`), and its tests must
+show it stays idle until then, opens only once when two queries arrive together, and survives a
+server that is down at the start.
+
+**In NestJS.** A lazy connection is a hand-written getter in each module; its tests, when there
+are any, check one driver at a time.
+
+**What Leyyo offers.** `dataSourceContractSuite` takes a `lazy` part: a `setup` of the driver that
+opens on its first use, and optionally `native` (what the library gives, a developer error before
+the first use) and `hold` (holds the open so the first operations surely meet). The suite checks
+that the connection is idle at bootstrap, in `connections` and in its health check, opens once for
+concurrent first operations, closes at shutdown, and that a failed first open does not stop the
+start and is tried again by the next operation. The eager `setup` keeps the rest of the contract.
+
+```ts
+dataSourceContractSuite(9, {
+  // ... area, pool, setup, host, operate, unavailable, failOpen
+  lazy: {
+    setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://', eager: false }),
+    native: (db) => db.native,
+  },
+});
+```
+
+**What it brings.**
+
+- Every lazy driver proves the same open: idle until used, opened once, never stopping the start.
+- A double open under concurrent first calls is caught by the suite, not in production.
+
+**test-u155** test-t150, test-t151, test-t152
