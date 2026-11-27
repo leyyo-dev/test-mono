@@ -1,10 +1,11 @@
-import { describe, test } from 'vitest';
+import { describe, test, vi } from 'vitest';
 import { AssertionError, strict as assert } from 'node:assert';
-import { lifecycle, NotFoundError } from '@leyyo/core';
+import { DeveloperError, lifecycle, NotFoundError } from '@leyyo/core';
 import { testKit } from '@leyyo/test';
 import { vitestConditions, vitestKit } from '@leyyo/test/vitest';
 import { defaultServerConditions } from 'vite';
 import { OrderController, OrderRepo } from './fixture.ts';
+import { slugTool, titleSlug, type SlugTool } from './fixtures/slug-tool.ts';
 
 class BaseRepo {
   count(): number {
@@ -93,6 +94,116 @@ describe('mockOf and outside the tests', () => {
     assert.throws(() => {
       testKit.assertFailure({ status: 500, headers: {}, body: undefined }, NotFoundError);
     }, AssertionError);
+  });
+});
+
+class LinkRepo {
+  @Remember accessor last = 'none';
+
+  async load(id: string): Promise<string> {
+    return Promise.resolve(id);
+  }
+}
+
+function Remember<V>(
+  target: ClassAccessorDecoratorTarget<LinkRepo, V>,
+): ClassAccessorDecoratorResult<LinkRepo, V> {
+  return target;
+}
+
+describe('mockOf, the shapes of a Leyyo export', () => {
+  test('[test-t139] mocks an instance whose class is not exported, by its interface, and leaves it as it is', () => {
+    const mock = vitestKit.mockOf(slugTool);
+    mock.create.mockReturnValue('a-b');
+    assert.equal(mock.create('A B'), 'a-b');
+    assert.equal(mock.lower('X'), undefined);
+    assert.deepEqual(mock.create.mock.calls, [['A B']]);
+    assert.deepEqual(Object.keys(mock).sort(), ['create', 'isTaken', 'lower', 'made', 'separator']);
+    assert.equal(slugTool.create('A B'), 'a-b');
+    assert.equal(Object.hasOwn(slugTool, 'create'), false);
+  });
+
+  test('[test-t140] getters are properties answering undefined, a value of values, or what a spy says', () => {
+    const mock = vitestKit.mockOf(slugTool, { separator: '_' });
+    assert.equal(mock.separator, '_');
+    assert.equal(mock.made, undefined);
+    vi.spyOn(mock, 'made', 'get').mockReturnValue(4);
+    assert.equal(mock.made, 4);
+  });
+
+  test('[test-t141] async methods answer a resolved undefined, sync ones undefined', async () => {
+    const mock = vitestKit.mockOf(slugTool);
+    const taken = mock.isTaken('x');
+    assert.ok(taken instanceof Promise);
+    assert.equal(await taken, undefined);
+    mock.isTaken.mockResolvedValue(true);
+    assert.equal(await mock.isTaken('x'), true);
+    assert.equal(mock.create('x'), undefined);
+    const repo = vitestKit.mockOf(LinkRepo);
+    assert.ok(repo.load('a') instanceof Promise);
+    assert.equal(await repo.load('a'), undefined);
+  });
+
+  test('[test-t142] functions of values become the implementations of the mocks, other values stay as given', () => {
+    const repo = vitestKit.mockOf(OrderRepo, {
+      find: (id) => ({ id, total: 1, secret: 's' }),
+    });
+    assert.deepEqual(repo.find('o9'), { id: 'o9', total: 1, secret: 's' });
+    assert.deepEqual(repo.find.mock.calls, [['o9']]);
+    const links = vitestKit.mockOf(LinkRepo, { last: 'l1' });
+    assert.equal(links.last, 'l1');
+    links.last = 'l2';
+    assert.equal(links.last, 'l2');
+    assert.equal(vitestKit.mockOf(LinkRepo).last, undefined);
+  });
+
+  test('[test-t143] without a source, every member read is one vi.fn and the mock is no promise', async () => {
+    const mock = vitestKit.mockOf<SlugTool>(undefined, { separator: '.' });
+    assert.equal(mock.separator, '.');
+    assert.equal(Reflect.get(mock, 'create'), Reflect.get(mock, 'create'));
+    mock.create.mockReturnValue('x');
+    assert.equal(mock.create('X'), 'x');
+    assert.equal((mock as unknown as { then?: unknown }).then, undefined);
+    assert.equal(await Promise.resolve(mock), mock);
+    assert.equal(Object.prototype.toString.call(mock), '[object Object]');
+  });
+});
+
+describe('mockInPlace', () => {
+  test('[test-t144] replaces the members of the live instance, so code importing it sees the mocks', async () => {
+    const mock = vitestKit.mockInPlace(slugTool, { separator: '+' });
+    assert.equal(mock, slugTool);
+    mock.create.mockReturnValue('mocked');
+    assert.equal(titleSlug('A B'), 'mocked');
+    assert.equal(slugTool.separator, '+');
+    assert.equal(await slugTool.isTaken('taken'), undefined);
+    assert.equal(slugTool.lower('X'), undefined);
+  });
+
+  test('[test-t145] puts the originals back when the test ends, also after two mocks of one instance', () => {
+    assert.equal(titleSlug('A B'), 'a-b');
+    assert.equal(slugTool.separator, '-');
+    assert.equal(slugTool.lower('X'), 'x');
+    assert.equal(Object.hasOwn(slugTool, 'create'), false);
+    assert.deepEqual(Object.keys(slugTool).sort(), ['_separator', 'count', 'lower']);
+    vitestKit.mockInPlace(slugTool);
+    vitestKit.mockInPlace(slugTool, { separator: '*' });
+    assert.equal(slugTool.separator, '*');
+  });
+
+  test('[test-t146] the second mock of the previous test is gone too', async () => {
+    assert.equal(slugTool.separator, '-');
+    assert.equal(await slugTool.isTaken('taken'), true);
+    assert.equal(Object.getOwnPropertyDescriptor(slugTool, 'separator'), undefined);
+  });
+
+  test('[test-t147] a frozen instance is refused before anything changes', () => {
+    const frozen = Object.freeze(new OrderRepo());
+    assert.throws(
+      () => vitestKit.mockInPlace(frozen),
+      (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.test.mock-locked',
+    );
+    assert.deepEqual(frozen.find('o1')?.id, 'o1');
   });
 });
 

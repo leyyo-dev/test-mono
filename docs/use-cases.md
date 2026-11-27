@@ -274,3 +274,32 @@ const mai = veloPeople.find((p) => p.id === 'thi-mai-nguyen'); // family name fi
   bank uses, cards only Stripe's test numbers; every mention links to `docs/velo.md`.
 
 **test-u11**
+
+## Mocks of what Leyyo itself exports (2026-11-27)
+
+**Situation.** Leyyo code exports an instance typed by its interface, with the class hidden
+(`export const slugTool: SlugTool = new SlugToolImpl()`), next to DI classes. A test needs a mock
+of such an instance, with its getters (readonly properties of the interface) and its `async`
+methods, and the code under test imports `slugTool` directly, so nothing can be handed in.
+
+**In NestJS.** `createMock<SlugTool>()` of `@golevelup/ts-jest` mocks by the interface for
+`useMocker`; code that imports a module-level instance is patched with `jest.spyOn` method by
+method, and each spy has to be restored by hand or by `restoreMocks`.
+
+**What Leyyo offers.** `vitestKit.mockOf(slugTool)` mocks every method of the instance and its
+prototype chain, `async` ones answering a resolved `undefined`, and its getters as properties;
+`values` starts members. `vitestKit.mockOf<SlugTool>()` mocks by the interface alone.
+`vitestKit.mockInPlace(slugTool)` mocks the live instance and puts it back when the test ends.
+
+```ts
+const slugs = vitestKit.mockInPlace(slugTool, { separator: '_' });
+slugs.isTaken.mockResolvedValueOnce(true);
+```
+
+**What it brings.**
+
+- One helper for both shapes of a Leyyo export: a DI class and an instance of a hidden class.
+- No leaked mock: the instance is the original again in the next test, also after a failure.
+- `await` on a mocked `async` method never meets a plain `undefined` where a promise was due.
+
+**test-u148** test-t139, test-t140, test-t141, test-t142, test-t143, test-t144, test-t145, test-t146, test-t147

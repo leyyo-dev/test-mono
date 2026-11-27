@@ -162,7 +162,17 @@ assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` o
 
 - `vitestKit.useTestApp(options)`: starts the application before the file (`per: 'test'`: before
   every test) and stops it after; the returned function answers the running one.
-- `vitestKit.mockOf(Class)`: every method of the class and its parents as `vi.fn()`.
+- `vitestKit.mockOf(Class | instance, values?)`: a new mock object: every method of the class
+  (or of the instance and its prototype chain, for an instance whose class is not exported) as
+  `vi.fn()`, an `async` one answering a resolved `undefined`; getters and `accessor`s as
+  properties answering `undefined`. `values` starts members: a function becomes the
+  implementation of the member's `vi.fn()`, anything else its value.
+- `vitestKit.mockOf<Interface>(undefined, values?)`: a mock by the interface alone; every member
+  read is a `vi.fn()`, made once; `then` never is, so the mock is not a promise.
+- `vitestKit.mockInPlace(instance, values?)`: mocks the members of the live instance itself, for
+  code that imports it (`slugTool`) instead of receiving it, and puts the originals back when the
+  test ends. Inside a test or a `beforeEach` only; a frozen instance is
+  `leyyo.test.mock-locked`.
 - `vitestKit.httpServer(handler)`, `vitestKit.tempFolder(files)`: the helpers of `testKit`,
   closed and removed when the test ends, also when it fails. Inside a test or a `beforeEach` only
   (`leyyo.test.outside-test` elsewhere, before anything is made).
@@ -175,7 +185,23 @@ assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` o
 
 With `per: 'file'` (the default) the tests of a file share one application: an `override(...)`
 and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.
-`mockOf` mocks the prototype methods; fields and accessors are not mocked.
+Leyyo exports an instance typed by its interface (`export const slugTool: SlugTool = new
+SlugToolImpl()`), with its class unexported; `mockOf` takes that instance, and `mockInPlace`
+replaces its members where the code under test imports it:
+
+```ts
+import { slugTool } from '../src/slug-tool.ts';
+
+test('[orders-t2] a taken slug gets a suffix', async () => {
+  const slugs = vitestKit.mockInPlace(slugTool, { separator: '_' });
+  slugs.isTaken.mockResolvedValueOnce(true);
+  vi.spyOn(slugs, 'made', 'get').mockReturnValue(3); // a readonly property of the interface
+  // ... the code under test calls slugTool; the original is back after the test
+});
+```
+
+Fields that hold values (not functions) are left out of the mock unless `values` gives them; a
+mock by the interface alone knows no member, so its values come only from `values`.
 
 ### `vitestConditions.of(mode, sourceCondition)`
 

@@ -48,11 +48,38 @@ export interface VitestKit {
    */
   useTestApp(options?: UseTestAppOptions): () => TestApp;
   /**
-   * An object of the type of `cls` whose prototype methods (of the class and its parents) are
-   * `vi.fn()` mocks returning `undefined`; give it to `override` or `overrides`. Members that live
-   * on the instance (fields, arrow functions in fields) and accessors are not mocked.
+   * A new mock object of the type of a class: its prototype methods (of the class and its parents)
+   * are `vi.fn()` mocks answering `undefined` (an `async` method a resolved `undefined`), its
+   * accessors (`get`, `accessor`) are properties answering `undefined`; give it to `override` or
+   * `overrides`. Instance fields are not on the class; `values` adds them. `values` gives a
+   * member its start: a function becomes the implementation of the member's `vi.fn()`, anything
+   * else its value (`mockOf(OrderRepo, { find: () => undefined })`).
    */
-  mockOf<T extends object>(cls: abstract new (...args: never[]) => T): Mocked<T>;
+  mockOf<T extends object>(
+    cls: abstract new (...args: never[]) => T,
+    values?: Partial<T>,
+  ): Mocked<T>;
+  /**
+   * A new mock object shaped like `instance`, for an instance whose class is not exported
+   * (`slugTool: SlugTool`): its methods (own, arrow functions in fields, and of its prototype
+   * chain) are `vi.fn()` mocks, its getters properties answering `undefined` (`vi.spyOn(mock,
+   * 'name', 'get')` changes them); other fields are left out unless `values` gives them. The
+   * instance itself is not touched; `mockInPlace` replaces its members instead.
+   *
+   * Without `instance` (`mockOf<SlugTool>()`), a mock by the interface alone: every member read
+   * is a `vi.fn()` made at its first read, and the same one after; `then` and symbols are never
+   * made up, so the mock is not a promise. Members that are values (`readonly headerKey`) come
+   * from `values`.
+   */
+  mockOf<T extends object>(instance?: T, values?: Partial<T>): Mocked<T>;
+  /**
+   * Mocks the members of the live `instance` in place, as `mockOf(instance, values)` would make
+   * them, and puts the originals back when the test ends, also when it fails: for code that
+   * imports the exported instance (`slugTool`) instead of receiving it. Answers the instance.
+   * @throws {DeveloperError} `leyyo.test.outside-test` outside a test and `beforeEach`;
+   * `leyyo.test.mock-locked` for a frozen, sealed or non-extensible instance.
+   */
+  mockInPlace<T extends object>(instance: T, values?: Partial<T>): Mocked<T>;
   /**
    * `testKit.httpServer(handler)`, closed when the test ends. Call it inside a test or a
    * `beforeEach`; for one server of the whole file, `useHttpServer`.
@@ -115,19 +142,55 @@ class VitestKitImpl implements VitestKit {
     };
   }
 
-  mockOf<T extends object>(cls: abstract new (...args: never[]) => T): Mocked<T> {
-    const mock: Record<string, unknown> = {};
-    let proto: unknown = cls.prototype;
-    while (proto !== null && proto !== Object.prototype) {
-      for (const name of Object.getOwnPropertyNames(proto)) {
-        const descriptor = Object.getOwnPropertyDescriptor(proto, name);
-        if (name !== 'constructor' && !(name in mock) && typeof descriptor?.value === 'function') {
-          mock[name] = vi.fn();
+  mockOf<T extends object>(
+    source?: (abstract new (...args: never[]) => T) | T,
+    values: Partial<T> = {},
+  ): Mocked<T> {
+    if (source === undefined) {
+      return this._mockByInterface(values) as Mocked<T>;
+    }
+    const mock = {};
+    const start: unknown = typeof source === 'function' ? source.prototype : source;
+    this._mockMembers(mock, this._members(start), values);
+    return mock as Mocked<T>;
+  }
+
+  mockInPlace<T extends object>(instance: T, values: Partial<T> = {}): Mocked<T> {
+    if (!Object.isExtensible(instance)) {
+      throw new DeveloperError(
+        'leyyo.test.mock-locked',
+        'A locked instance cannot be mocked in place',
+        {
+          hint: 'mockInPlace defines the mocks as own properties of the instance; a frozen, sealed or non-extensible object refuses them.',
+          fix: 'Mock a copy with vitestKit.mockOf(instance) and give it to the code under test (override, overrides or a parameter).',
+        },
+      );
+    }
+    const target = instance as Record<string, unknown>;
+    const given = values as Record<string, unknown>;
+    const members = this._members(instance);
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    for (const [name, descriptor] of members) {
+      if (this._isMocked(descriptor) || name in given) {
+        saved.set(name, Object.getOwnPropertyDescriptor(target, name));
+      }
+    }
+    for (const name of Object.keys(given)) {
+      if (!saved.has(name)) {
+        saved.set(name, Object.getOwnPropertyDescriptor(target, name));
+      }
+    }
+    this._afterTest('mockInPlace', () => {
+      for (const [name, descriptor] of saved) {
+        if (descriptor === undefined) {
+          Reflect.deleteProperty(target, name);
+        } else {
+          Object.defineProperty(target, name, descriptor);
         }
       }
-      proto = Object.getPrototypeOf(proto);
-    }
-    return mock as Mocked<T>;
+    });
+    this._mockMembers(target, members, given);
+    return target as Mocked<T>;
   }
 
   async httpServer(handler: TestHttpHandler): Promise<TestHttpServer> {
@@ -194,6 +257,111 @@ class VitestKitImpl implements VitestKit {
   }
 
   /**
+   * The members of `start` and of its prototype chain by name, the nearest first, without
+   * `constructor` and the members of `Object.prototype`.
+   */
+  private _members(start: unknown): Map<string, PropertyDescriptor> {
+    const members = new Map<string, PropertyDescriptor>();
+    let current = start;
+    while (typeof current === 'object' && current !== null && current !== Object.prototype) {
+      for (const name of Object.getOwnPropertyNames(current)) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
+        if (name !== 'constructor' && !members.has(name) && descriptor !== undefined) {
+          members.set(name, descriptor);
+        }
+      }
+      current = Object.getPrototypeOf(current);
+    }
+    return members;
+  }
+
+  /** Whether a member is mocked without a value: a method or an accessor. */
+  private _isMocked(descriptor: PropertyDescriptor): boolean {
+    return (
+      descriptor.get !== undefined ||
+      descriptor.set !== undefined ||
+      typeof descriptor.value === 'function'
+    );
+  }
+
+  /**
+   * Defines on `target` a mock of every method and accessor of `members`, and the fields and the
+   * other members of `values`.
+   */
+  private _mockMembers(
+    target: object,
+    members: ReadonlyMap<string, PropertyDescriptor>,
+    values: Record<string, unknown>,
+  ): void {
+    for (const [name, descriptor] of members) {
+      if (descriptor.get !== undefined || descriptor.set !== undefined) {
+        let current = values[name];
+        Object.defineProperty(target, name, {
+          configurable: true,
+          enumerable: true,
+          get: () => current,
+          set: (value: unknown) => {
+            current = value;
+          },
+        });
+      } else if (typeof descriptor.value === 'function' || name in values) {
+        this._defineValue(target, name, values, descriptor.value);
+      }
+    }
+    for (const name of Object.keys(values)) {
+      if (!members.has(name)) {
+        this._defineValue(target, name, values, undefined);
+      }
+    }
+  }
+
+  /**
+   * Defines `name` on `target`: a `vi.fn()` of the function of `values` or of the `original`
+   * method (answering a resolved `undefined` for an `async` one), else the value of `values`.
+   */
+  private _defineValue(
+    target: object,
+    name: string,
+    values: Record<string, unknown>,
+    original: unknown,
+  ): void {
+    const given = values[name];
+    let value: unknown;
+    if (typeof given === 'function') {
+      value = vi.fn(given as (...args: unknown[]) => unknown);
+    } else if (name in values) {
+      value = given;
+    } else if (Object.prototype.toString.call(original) === '[object AsyncFunction]') {
+      value = vi.fn(() => Promise.resolve(undefined));
+    } else {
+      value = vi.fn();
+    }
+    Object.defineProperty(target, name, {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value,
+    });
+  }
+
+  /** A mock by an interface alone: every member read and not given is a `vi.fn()`, made once. */
+  private _mockByInterface(values: Record<string, unknown>): object {
+    const target: Record<PropertyKey, unknown> = {};
+    for (const name of Object.keys(values)) {
+      this._defineValue(target, name, values, undefined);
+    }
+    return new Proxy(target, {
+      get: (own, key, receiver) => {
+        if (typeof key === 'string' && key !== 'then' && !(key in own)) {
+          own[key] = vi.fn();
+        }
+        const value: unknown = Reflect.get(own, key, receiver);
+        return value;
+      },
+    });
+  }
+
+  /**
    * Runs `cleanup` when the current test ends; refused outside a test and `beforeEach`, before
    * the helper makes anything that would stay behind.
    */
@@ -216,6 +384,6 @@ class VitestKitImpl implements VitestKit {
 
 /**
  * The Vitest helpers: `vitestKit.useTestApp(...)`, `vitestKit.mockOf(...)`,
- * `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`.
+ * `vitestKit.mockInPlace(...)`, `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`.
  */
 export const vitestKit: VitestKit = new VitestKitImpl();

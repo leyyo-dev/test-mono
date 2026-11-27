@@ -45,17 +45,17 @@ repositories). A forgotten one leaked state into the next test.
 
 ## NestJS and the kit
 
-| Need                | NestJS                                                        | Leyyo                                                                   |
-| ------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Build an app        | `Test.createTestingModule({ imports, providers }).compile()`  | `testKit.app({ config, overrides })`; no modules to list                |
-| Replace a provider  | `overrideProvider(X).useValue(...)`, `overrideGuard/Pipe/...` | `overrides`, `app.override(...)`; a guard's callback `$testSetCallback` |
-| Mocks               | none built in; `useMocker` with `@golevelup/ts-jest`          | `vitestKit.mockOf(Class)`                                               |
-| End to end          | a real port and supertest                                     | `app.inject(...)`: the same routes and pipeline, no port                |
-| One handler         | `new Controller(...)`, the pipeline skipped                   | `app.call(Controller, 'method', input)` through the whole pipeline      |
-| Databases           | none; each team builds its own                                | the memory drivers of the areas (`setup`)                               |
-| State between tests | a new module per test                                         | `stop()` runs every reset of every package                              |
-| Errors              | none                                                          | `errorOf`, `assertFailure(outcome, ErrorClass, params)`, by class       |
-| Logs                | none                                                          | `app.logs`                                                              |
+| Need                | NestJS                                                        | Leyyo                                                                    |
+| ------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Build an app        | `Test.createTestingModule({ imports, providers }).compile()`  | `testKit.app({ config, overrides })`; no modules to list                 |
+| Replace a provider  | `overrideProvider(X).useValue(...)`, `overrideGuard/Pipe/...` | `overrides`, `app.override(...)`; a guard's callback `$testSetCallback`  |
+| Mocks               | none built in; `useMocker` with `@golevelup/ts-jest`          | `vitestKit.mockOf(Class \| instance)`, `vitestKit.mockInPlace(instance)` |
+| End to end          | a real port and supertest                                     | `app.inject(...)`: the same routes and pipeline, no port                 |
+| One handler         | `new Controller(...)`, the pipeline skipped                   | `app.call(Controller, 'method', input)` through the whole pipeline       |
+| Databases           | none; each team builds its own                                | the memory drivers of the areas (`setup`)                                |
+| State between tests | a new module per test                                         | `stop()` runs every reset of every package                               |
+| Errors              | none                                                          | `errorOf`, `assertFailure(outcome, ErrorClass, params)`, by class        |
+| Logs                | none                                                          | `app.logs`                                                               |
 
 ## Velo (2026-11-18)
 
