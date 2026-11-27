@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { afterEach, describe, test, vi } from 'vitest';
 import {
   config,
+  connections,
   Container,
   DeveloperError,
   drainNeeds,
@@ -75,6 +76,30 @@ export type DataSourceContractInject<C extends DataSourceContractConnection> = (
   context: ClassAccessorDecoratorContext<This, C>,
 ) => ClassAccessorDecoratorResult<This, C>;
 
+/**
+ * The part of the target for a connection that opens on its first use (the leyyo rule `dsr.3.8`):
+ * not eager, it stays idle at bootstrap and opens on its first operation.
+ */
+export interface DataSourceContractLazy<C extends DataSourceContractConnection> {
+  /**
+   * A setup of a connection named `name` (`main` without one) that opens on its first use, its
+   * options given, not attached: `GraphdbMemory.create(name).configure({ eager: false })`.
+   */
+  setup(name?: string): DataSourceContractSetup<C>;
+  /**
+   * Reads what the library gives (`(db) => db.native`); the suite checks that it is a developer
+   * error, `leyyo.{area}.not-open`, before the first use. Leave it out for a driver without one.
+   */
+  readonly native?: (connection: C) => unknown;
+  /**
+   * Holds the next open of `connection` until the function it answers is called
+   * (`db.openGate = new Promise(...)`), so the concurrent first operations surely meet while it
+   * opens. Leave it out when the driver cannot hold it; the operations are then only started
+   * together.
+   */
+  readonly hold?: (connection: C) => () => void;
+}
+
 /** What `dataSourceContractSuite` tests: an area of data sources and one driver of it. */
 export interface DataSourceContractTarget<C extends DataSourceContractConnection> {
   /**
@@ -88,7 +113,9 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
   readonly pool: DataSourceContractPool<C>;
   /**
    * A setup of a connection named `name` (`main` without one), its options given, not attached:
-   * `GraphdbMemory.create(name).configure({})`.
+   * `GraphdbMemory.create(name).configure({})`. The contract expects it to open at bootstrap: a
+   * driver that opens on its first use is given here with `eager: true`, and its lazy open is
+   * tested through `lazy`.
    */
   setup(name?: string): DataSourceContractSetup<C>;
   /**
@@ -131,8 +158,14 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
    */
   readonly infra?: true | (() => RecordingInfra);
   /**
+   * A connection that opens on its first use (`dsr.3.8`): it turns on the section of the lazy open
+   * (idle at bootstrap and in its health check, opened once by its first operations); without it
+   * the section is skipped.
+   */
+  readonly lazy?: DataSourceContractLazy<C>;
+  /**
    * The resets of the area after every test, besides those of the suite (`pool.$testReset()`,
-   * `sourceHooks`, `config`): `connections.$testReset()`, `graphdbMetrics.$testReset()`.
+   * `connections`, `sourceHooks`, `config`): `graphdbMetrics.$testReset()`.
    */
   reset?(): void;
 }
@@ -147,11 +180,10 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  * The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
  * drivers: the pool and the setup, the host, only the application attaches (`prv.6.5`,
  * `prv.6.6`), optional connections and health checks, the hooks of the area and of one
- * connection, and the metrics. `_file`, the number of the test file, is kept for the callers; the
+ * connection, the metrics, and with `lazy` a connection that opens on its first use (`dsr.3.8`). `_file`, the number of the test file, is kept for the callers; the
  * tests carry ids of their own. A section whose part of the target is left out is skipped:
  *
  * ```ts
- * import { connections } from '@leyyo/core';
  * import { dataSourceContractSuite } from '@leyyo/test/vitest';
  *
  * dataSourceContractSuite(9, {
@@ -168,8 +200,18 @@ const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => un
  *   },
  *   inject: (name) => InjectGraph(name),
  *   infra: true,
+ *   lazy: {
+ *     setup: (name) => FakeDatabase.create(name).configure({ url: 'fake://' }),
+ *     native: (db) => db.native,
+ *     hold: (db) => {
+ *       let release = (): void => undefined;
+ *       db.openGate = new Promise((resolve) => {
+ *         release = resolve;
+ *       });
+ *       return () => release();
+ *     },
+ *   },
  *   reset: () => {
- *     connections.$testReset();
  *     graphdbMetrics.$testReset();
  *   },
  * });
@@ -199,6 +241,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       const closers = this._closers.splice(0);
       await Promise.allSettled(closers.map((c) => c()));
       target.pool.$testReset();
+      connections.$testReset();
       sourceHooks.$testReset();
       config.$testReset();
       packageGuard.$testReset(ATTACHER);
@@ -220,6 +263,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     this._areaHooks();
     this._ownHooks();
     this._metrics();
+    this._lazy();
   }
 
   private _pool(): void {
@@ -719,10 +763,107 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     });
   }
 
-  /**
-   * The names of the metrics of `kind` that took an `op` labelled by `connection` in the
-   * recorder.
-   */
+  /** A connection that opens on its first use (`dsr.3.8`), with `lazy`. */
+  private _lazy(): void {
+    const { area, failOpen, lazy, pool, unavailable } = this._target;
+    const isCore = this._target.infra !== undefined;
+    describe.runIf(lazy !== undefined)(`a connection that opens on its first use (dsr.3.8)`, () => {
+      test(`[test-t150] stays idle at bootstrap: not open, idle in connections and UP in its health check, without opening`, async () => {
+        const part = this._partOf(lazy, 'lazy');
+        this._plugInfra();
+        config.load({ sources: [EMPTY_CONFIG] });
+        const opened = this._recordingHook();
+        pool.hook(opened.hook);
+        const main = part.setup('main').attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        assert.equal(main.isConnected, false);
+        assert.equal(connections.find(area, 'main')?.isIdle, true);
+        if (part.native !== undefined) {
+          assert.equal(
+            this._codeOf(() => part.native?.(main)),
+            `leyyo.${area}.not-open`,
+          );
+        }
+        // With health and metrics through the core: the check of an idle connection is UP and asks
+        // its server nothing.
+        if (isCore) {
+          testMatch.like(await this._componentOf(`${area}-main`), {
+            status: 'UP',
+            details: { connection: 'idle' },
+          });
+        }
+        await this._flush();
+        assert.equal(main.isConnected, false);
+        assert.deepEqual(opened.opened, []);
+      });
+
+      test(`[test-t151] its first operations open it once, also when they come together; it closes at shutdown and stays closed`, async () => {
+        const part = this._partOf(lazy, 'lazy');
+        this._plugInfra();
+        config.load({ sources: [EMPTY_CONFIG] });
+        const opened = this._recordingHook();
+        pool.hook(opened.hook);
+        const main = part.setup('main').attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        const release = part.hold?.(main);
+        const first = this._target.operate(main);
+        const second = this._target.operate(main);
+        if (release !== undefined) {
+          // Held: both wait on the one open that began.
+          await this._flush();
+          assert.equal(main.isConnected, false);
+          assert.equal(connections.find(area, 'main')?.isIdle, false);
+          release();
+        }
+        await Promise.all([first, second]);
+        await this._flush();
+        assert.equal(main.isConnected, true);
+        assert.deepEqual(opened.opened, ['main']);
+        assert.equal(connections.find(area, 'main')?.isIdle, false);
+        if (part.native !== undefined) {
+          assert.notEqual(part.native(main), undefined);
+        }
+        if (isCore) {
+          const component = await this._componentOf(`${area}-main`);
+          testMatch.like(component, { status: 'UP' });
+          assert.notEqual(this._detailsOf(component)['connection'], 'idle');
+        }
+        await this._target.operate(main);
+        await host.close();
+        assert.equal(main.isConnected, false);
+        await assert.rejects(this._target.operate(main), (e: unknown) => e instanceof unavailable);
+        await this._flush();
+        assert.deepEqual(opened.opened, ['main']);
+      });
+
+      test.runIf(failOpen !== undefined)(
+        `[test-t152] a first operation that cannot open fails with the unavailable class, and the next one opens it`,
+        async () => {
+          const part = this._partOf(lazy, 'lazy');
+          config.load({ sources: [EMPTY_CONFIG] });
+          const main = part.setup('main').attach();
+          const host = this._target.host();
+          this._onEnd(() => host.close());
+          failOpen?.(main, true);
+          // The start does not open it, so a server that is down does not stop it.
+          await host.connect();
+          await assert.rejects(
+            this._target.operate(main),
+            (e: unknown) => e instanceof unavailable,
+          );
+          assert.equal(main.isConnected, false);
+          failOpen?.(main, false);
+          await this._target.operate(main);
+          assert.equal(main.isConnected, true);
+        },
+      );
+    });
+  }
+
   /** How many calls the recorder took labelled by `connection`, over every metric. */
   private _callsOf(recorder: RecordingInfra, connection: string): number {
     return [...recorder.metrics.values()].reduce(
@@ -731,6 +872,10 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     );
   }
 
+  /**
+   * The names of the metrics of `kind` that took an `op` labelled by `connection` in the
+   * recorder.
+   */
   private _measuredOf(
     recorder: RecordingInfra,
     kind: 'counter' | 'histogram',
@@ -792,27 +937,43 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
   }
 
   /**
-   * Runs a check registered in `healthChecks`: `UP` when it resolves (or the status it resolves
-   * with), `DOWN` when it throws; `critical`, `required` and `usedBy` from its spec and its
-   * connection.
+   * Runs a check registered in `healthChecks`: `UP` when it resolves (or the status and the
+   * details it resolves with), `DOWN` when it throws; `critical`, `required` and `usedBy` from its
+   * spec and its connection.
    */
   private async _run(check: HealthCheckSpec): Promise<Record<string, unknown>> {
     let status = 'UP';
+    let details: unknown;
     try {
       const result = await check.check(new AbortController().signal);
       if (typeof result === 'object' && result !== null && 'status' in result) {
         status = String(result.status);
+        details = 'details' in result ? result.details : undefined;
       }
     } catch {
       status = 'DOWN';
     }
     const component: Record<string, unknown> = { status, critical: check.critical ?? true };
+    if (details !== undefined) {
+      component['details'] = details;
+    }
     const connection = check.connection;
     if (connection !== undefined) {
       component['required'] = connection.isRequired;
       component['usedBy'] = [...connection.users];
     }
     return component;
+  }
+
+  /** The details of a component read by `_componentOf`; empty without them. */
+  private _detailsOf(component: unknown): Readonly<Record<string, unknown>> {
+    if (typeof component === 'object' && component !== null && 'details' in component) {
+      const details = component.details;
+      if (typeof details === 'object' && details !== null) {
+        return details as Record<string, unknown>;
+      }
+    }
+    return {};
   }
 
   /** The key of a developer error thrown by `call`; `undefined` for anything else. */

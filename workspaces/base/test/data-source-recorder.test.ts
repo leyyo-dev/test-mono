@@ -8,8 +8,9 @@ import {
   fakeSources,
 } from './fixtures/fake-source.ts';
 
-// The recorder given by the caller (`infra: () => testTool.infra()`); the sections of the parts
-// left out (optional connections, inject, the options check) are skipped.
+// The recorder given by the caller (`infra: () => testTool.infra()`), and the lazy open without its
+// `native` and without a gate; the sections of the parts left out (optional connections, inject,
+// the options check) and the test of a failed first open are skipped.
 dataSourceContractSuite(12, {
   area: 'fake',
   tech: 'memory',
@@ -19,6 +20,9 @@ dataSourceContractSuite(12, {
   operate: (source) => source.query(),
   unavailable: ServiceUnavailableError,
   infra: () => testTool.infra(),
+  lazy: {
+    setup: (name) => FakeSourceSetup.create(name).configure({ eager: false }),
+  },
   reset: () => {
     fakeCoreMetrics.$testReset();
   },

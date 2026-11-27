@@ -1,11 +1,13 @@
 // A data source area of its own, kept small, for the tests of `dataSourceContractSuite`: a pool,
 // setups, a host with optional connections and health checks, hooks, an inject decorator and
-// metrics, built like the areas build theirs. Its folder is registered as a package, so its
+// metrics, built like the areas build theirs. Its connections open through `connections` of the
+// core: at bootstrap by default (a memory driver), on their first query with `eager: false`. Its folder is registered as a package, so its
 // frames are the area's when the attach guard looks for the caller. Its health checks and metrics
 // go to `healthChecks` / `metricFactory` of the core (the `infra` option of the suite).
 import {
   attachGuard,
-  type Connection,
+  connections,
+  type ConnectionSpec,
   DeveloperError,
   healthChecks,
   type HookAddOptions,
@@ -59,18 +61,27 @@ class FakeCoreMetrics {
 /** The metrics of the fake area through the core. */
 export const fakeCoreMetrics = new FakeCoreMetrics();
 
+/** The options of a fake connection. */
+export interface FakeSourceOptions {
+  /** Opens it at bootstrap; `true` by default, as for a memory driver (`dsr.3.8`). */
+  readonly eager?: boolean;
+}
+
 /** A connection of the fake area. */
 export class FakeSource {
   /** When set, opening fails as if the server could not be reached. */
   isFailing = false;
   /** When set, the open connection's server does not answer, as after a network cut. */
   isDropped = false;
+  /** When set, an open waits for it, so a test can start several first queries meanwhile. */
+  openGate: Promise<void> | undefined;
   private _isConnected = false;
   private _openedAt = 0;
 
   constructor(
     readonly name: string,
     readonly isOptional: boolean,
+    readonly isEager: boolean,
     private readonly _own: HookSet<SourceHook> | undefined,
   ) {}
 
@@ -78,14 +89,23 @@ export class FakeSource {
     return this._isConnected;
   }
 
-  connect(): Promise<void> {
-    if (this._isConnected) {
-      return Promise.resolve();
+  /** What the library would give; a developer error before the connection opened. */
+  get native(): { readonly name: string } {
+    if (!this._isConnected) {
+      throw new DeveloperError('leyyo.fake.not-open', 'The fake connection is not open yet', {
+        name: this.name,
+      });
     }
+    return { name: this.name };
+  }
+
+  async connect(): Promise<void> {
+    if (this._isConnected) {
+      return;
+    }
+    await this.openGate;
     if (this.isFailing) {
-      return Promise.reject(
-        new ServiceUnavailableError('The fake connection is down', { name: this.name }),
-      );
+      throw new ServiceUnavailableError('The fake connection is down', { name: this.name });
     }
     this._isConnected = true;
     this._openedAt = Date.now();
@@ -100,7 +120,6 @@ export class FakeSource {
       library: undefined,
       own: this._own,
     });
-    return Promise.resolve();
   }
 
   close(): Promise<void> {
@@ -117,15 +136,34 @@ export class FakeSource {
     return Promise.resolve();
   }
 
-  /** One query; refused while the connection is down. */
-  query(): Promise<number> {
-    if (!this._isConnected || this.isDropped) {
-      return Promise.reject(
-        new ServiceUnavailableError('The fake connection is down', { name: this.name }),
-      );
+  /** Asks the server one cheap question; fails while the connection is down. */
+  ping(): Promise<void> {
+    return this._isConnected && !this.isDropped ? Promise.resolve() : Promise.reject(this._down());
+  }
+
+  /**
+   * One query; opens a connection left for its first use (`ensureOpen` of its entry in
+   * `connections`), refused while the connection is down.
+   */
+  async query(): Promise<number> {
+    const connection = connections.find(AREA, this.name);
+    connection?.assertUp();
+    try {
+      await connection?.ensureOpen();
+      if (!this._isConnected || this.isDropped) {
+        throw this._down();
+      }
+    } catch (e) {
+      connection?.report(e);
+      throw e;
     }
+    connection?.report();
     fakeCoreMetrics.count(this.name, 'query');
-    return Promise.resolve(1);
+    return 1;
+  }
+
+  private _down(): ServiceUnavailableError {
+    return new ServiceUnavailableError('The fake connection is down', { name: this.name });
   }
 }
 
@@ -133,7 +171,6 @@ export class FakeSource {
 class FakeSourcePool {
   private readonly _sources = new Map<string, FakeSource>();
   private readonly _pending = new Set<FakeSourceSetup>();
-  private readonly _users = new Map<string, Set<string>>();
 
   get(name = 'main'): FakeSource {
     const found = this._sources.get(name);
@@ -153,16 +190,6 @@ class FakeSourcePool {
 
   hook(value: SourceHook | HookTransport, options?: HookAddOptions): void {
     fakeHooks.add(value, options);
-  }
-
-  use(name: string, user: string): void {
-    const users = this._users.get(name) ?? new Set<string>();
-    users.add(user);
-    this._users.set(name, users);
-  }
-
-  usersOf(name: string): readonly string[] {
-    return [...(this._users.get(name) ?? [])];
   }
 
   track(setup: FakeSourceSetup): void {
@@ -192,7 +219,6 @@ class FakeSourcePool {
   $testReset(): void {
     this._sources.clear();
     this._pending.clear();
-    this._users.clear();
     fakeHooks.$testReset();
   }
 }
@@ -202,7 +228,7 @@ export const fakeSources = new FakeSourcePool();
 
 /** The setup of a fake connection: `FakeSourceSetup.create(name).configure({})`. */
 export class FakeSourceSetup {
-  private _options: object | undefined;
+  private _options: FakeSourceOptions | undefined;
   private _isOptional = false;
   private _hooks: HookSet<SourceHook> | undefined;
   private _isUsed = false;
@@ -216,7 +242,7 @@ export class FakeSourceSetup {
     fakeSources.track(this);
   }
 
-  configure(options: object): this {
+  configure(options: FakeSourceOptions): this {
     this._assertOpen();
     this._assertOnce(this._options !== undefined, 'configure');
     this._options = options;
@@ -227,6 +253,7 @@ export class FakeSourceSetup {
     this._assertOpen();
     this._assertOnce(this._isOptional, 'optional');
     this._isOptional = true;
+    connections.markOptional(AREA, this._name);
     return this;
   }
 
@@ -251,7 +278,12 @@ export class FakeSourceSetup {
       });
     }
     this._isUsed = true;
-    const source = new FakeSource(this._name, this._isOptional, this._hooks);
+    const source = new FakeSource(
+      this._name,
+      this._isOptional,
+      this._options.eager ?? true,
+      this._hooks,
+    );
     fakeSources.add(this, source);
     return source;
   }
@@ -266,81 +298,49 @@ export class FakeSourceSetup {
 }
 
 /**
- * Opens the fake connections at bootstrap; an optional one is tried again every second. Its health
- * checks go to `healthChecks` of the core.
+ * Opens the fake connections through `connections` of the core: an eager one at bootstrap (an
+ * optional one that cannot open is tried again in the background), any other on its first query.
+ * Its health checks go to `healthChecks` of the core.
  */
 export class FakeSourceHost {
-  private readonly _timers = new Set<NodeJS.Timeout>();
-
   async connect(): Promise<void> {
     fakeSources.verify();
-    await Promise.all(fakeSources.list().map((s) => this._open(s)));
+    const specs = fakeSources.list().map((s) => this._specOf(s));
+    specs.forEach((s) => connections.register(s));
+    await Promise.all(specs.map((s) => connections.start(s)));
     for (const source of fakeSources.list()) {
       this._register(source);
     }
   }
 
   async close(): Promise<void> {
-    for (const timer of this._timers) {
-      clearTimeout(timer);
-    }
-    this._timers.clear();
+    connections.stop(AREA);
     await Promise.allSettled(fakeSources.list().map((s) => s.close()));
+  }
+
+  /** How `connections` opens a fake connection, and when. */
+  private _specOf(source: FakeSource): ConnectionSpec {
+    return {
+      area: AREA,
+      name: source.name,
+      open: () => source.connect(),
+      probe: () => connections.probe(source),
+      unavailable: () =>
+        new ServiceUnavailableError('The fake connection is down', { name: source.name }),
+      direction: 'outbound',
+      isEager: source.isEager,
+    };
   }
 
   /** A non-critical check of `source` in `healthChecks`, with its connection. */
   private _register(source: FakeSource): void {
-    const connection: Connection = {
-      area: AREA,
-      name: source.name,
-      isRequired: !source.isOptional,
-      get isUp(): boolean {
-        return source.isConnected;
-      },
-      get users(): readonly string[] {
-        return fakeSources.usersOf(source.name);
-      },
-      assertUp: () => undefined,
-      report: () => undefined,
-      use: (user) => {
-        fakeSources.use(source.name, user);
-      },
-    };
+    const connection = connections.find(AREA, source.name);
     healthChecks.register({
       name: `fake-${source.name}`,
       critical: false,
-      connection,
-      // An aborted signal (the check ran out of time) is answered at once, with its reason.
-      check: (signal) =>
-        signal.aborted
-          ? Promise.reject(signal.reason as Error)
-          : source.isConnected && !source.isDropped
-            ? Promise.resolve()
-            : Promise.reject(
-                new ServiceUnavailableError('The fake connection is down', { name: source.name }),
-              ),
+      ...(connection === undefined ? {} : { connection }),
+      check: () => source.ping(),
     });
-  }
-
-  private async _open(source: FakeSource): Promise<void> {
-    try {
-      await source.connect();
-    } catch (e) {
-      if (!source.isOptional) {
-        throw e;
-      }
-      this._retry(source);
-    }
-  }
-
-  private _retry(source: FakeSource): void {
-    const timer = setTimeout(() => {
-      this._timers.delete(timer);
-      source.connect().catch(() => {
-        this._retry(source);
-      });
-    }, 1000);
-    this._timers.add(timer);
   }
 }
 
@@ -350,8 +350,9 @@ export function InjectFake(
 ): <This>() => ClassAccessorDecoratorResult<This, FakeSource> {
   return <This>(): ClassAccessorDecoratorResult<This, FakeSource> => ({
     get(this: This): FakeSource {
-      fakeSources.use(name, (this as object).constructor.name);
-      return fakeSources.get(name);
+      const source = fakeSources.get(name);
+      connections.find(AREA, name)?.use((this as object).constructor.name);
+      return source;
     },
   });
 }

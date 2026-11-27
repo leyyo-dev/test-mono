@@ -24,6 +24,7 @@ export {
   type DataSourceContractConnection,
   type DataSourceContractHost,
   type DataSourceContractInject,
+  type DataSourceContractLazy,
   type DataSourceContractPool,
   type DataSourceContractSetup,
   type DataSourceContractTarget,

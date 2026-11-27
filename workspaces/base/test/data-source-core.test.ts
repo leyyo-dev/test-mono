@@ -9,7 +9,7 @@ import {
 } from './fixtures/fake-source.ts';
 
 // Health and metrics through the contracts of the core, read from the recorder the suite plugs in
-// itself (`infra: true`).
+// itself (`infra: true`); the lazy open with its `native` and an open held by a gate.
 dataSourceContractSuite(11, {
   area: 'fake',
   tech: 'memory',
@@ -27,6 +27,19 @@ dataSourceContractSuite(11, {
   },
   inject: (name) => InjectFake(name),
   infra: true,
+  lazy: {
+    setup: (name) => FakeSourceSetup.create(name).configure({ eager: false }),
+    native: (source) => source.native,
+    hold: (source) => {
+      let release = (): void => undefined;
+      source.openGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        release();
+      };
+    },
+  },
   reset: () => {
     fakeCoreMetrics.$testReset();
   },
