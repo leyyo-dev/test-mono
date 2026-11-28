@@ -1,10 +1,11 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.31",
+  "version": "2.0.32",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
     "testing",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"
