@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test-velo",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "Velo, the made-up bicycle shop chain of the Leyyo samples: one dictionary of cities, people, brands, models, suppliers, branches and logos, and seeded factories over it",
   "keywords": [
     "leyyo",
@@ -55,11 +55,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.104",
+    "@leyyo/core": "^2.0.140",
     "@leyyo/test": "^2.0.12"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.104",
+    "@leyyo/core": "^2.0.140",
     "@leyyo/test": "^2.0.12"
   }
 }
