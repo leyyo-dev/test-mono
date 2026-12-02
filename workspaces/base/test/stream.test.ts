@@ -25,7 +25,7 @@ class FeedController {
   }
 }
 
-@Remote({ baseUrl: 'http://feed/feed-api', timeoutMs: 200 })
+@Remote({ baseUrl: 'https://feed/feed-api', timeoutMs: 200 })
 class FeedRemote extends FeedApi {}
 
 describe('a stream through remote: true', () => {
@@ -48,7 +48,7 @@ describe('a stream through remote: true', () => {
 
   test('[test-t85] a body that is no JSON reaches the server as text; the kit does not throw on it', async () => {
     app = await testKit.app({ http: { contextPath: 'feed-api' }, remote: true });
-    const client = new HttpClient({ baseUrl: 'http://feed/feed-api', timeoutMs: 1_000 });
+    const client = new HttpClient({ baseUrl: 'https://feed/feed-api', timeoutMs: 1_000 });
     const outcome: unknown = await client
       .post('/feed', '{not json', { headers: { 'content-type': 'application/json' } })
       .catch((e: unknown) => e);

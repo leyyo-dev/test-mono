@@ -64,5 +64,5 @@ class OrderApi {
 }
 
 /** The remote of the order service; the test kit sends it to the in-memory server. */
-@Remote({ baseUrl: 'http://orders/orders-api', timeoutMs: 1000 })
+@Remote({ baseUrl: 'https://orders/orders-api', timeoutMs: 1000 })
 export class OrderRemote extends OrderApi {}
