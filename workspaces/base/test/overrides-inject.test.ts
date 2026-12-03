@@ -13,16 +13,20 @@ class PriceList {
 }
 
 class QuoteParams {
-  @Path() @Field('leyyo.core.PlainText') model!: string;
+  @Path()
+  @Field('leyyo.core.PlainText')
+  model!: string;
 }
 
 class QuoteDto {
-  @Field('number') total!: number;
+  @Field('number')
+  total!: number;
 }
 
 @Controller({ path: '/quotes' })
 class QuotesController {
-  @Inject(PriceList) accessor prices!: PriceList;
+  @Inject(PriceList)
+  accessor prices!: PriceList;
 
   @Get('/:model')
   @Input(QuoteParams)

@@ -209,8 +209,10 @@ describe('builders', () => {
 
 @Fqn('com.test.factory.Customer')
 class CustomerDto {
-  @Field('leyyo.core.PlainText') name!: string;
-  @Field('leyyo.core.Integer') age!: number;
+  @Field('leyyo.core.PlainText')
+  name!: string;
+  @Field('leyyo.core.Integer')
+  age!: number;
 }
 
 describe('definition', () => {

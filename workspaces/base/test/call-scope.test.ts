@@ -32,7 +32,8 @@ class Ledger implements CallScoped {
 
 @Injectable()
 class LedgerService {
-  @Inject(Ledger) accessor ledger!: Ledger;
+  @Inject(Ledger)
+  accessor ledger!: Ledger;
 
   record(line: string): number {
     return this.ledger.add(line);
@@ -40,12 +41,14 @@ class LedgerService {
 }
 
 class CountDto {
-  @Field('leyyo.core.Integer') count!: number;
+  @Field('leyyo.core.Integer')
+  count!: number;
 }
 
 @Controller({ path: '/ledger' })
 class LedgerController {
-  @Inject(LedgerService) accessor service!: LedgerService;
+  @Inject(LedgerService)
+  accessor service!: LedgerService;
 
   @Get()
   @Output(CountDto)

@@ -30,8 +30,10 @@ interface ShopFields {
 const shop = defineAslRules<ShopFields>('test.kit.Shop', { tenantId: 'leyyo.core.PlainText' });
 
 class ContextDto {
-  @Field('leyyo.core.PlainText') correlationId!: string;
-  @Field('leyyo.core.PlainText') tenantId!: string;
+  @Field('leyyo.core.PlainText')
+  correlationId!: string;
+  @Field('leyyo.core.PlainText')
+  tenantId!: string;
 }
 
 @Controller({ path: '/context' })
@@ -59,7 +61,8 @@ class WhoamiController {
 
 @Settings('test.kit.ShopSettings')
 class ShopSettings {
-  @Field('leyyo.core.Integer') limit = 10;
+  @Field('leyyo.core.Integer')
+  limit = 10;
 }
 
 describe('testKit.app', () => {

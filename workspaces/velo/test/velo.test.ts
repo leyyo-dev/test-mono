@@ -59,8 +59,10 @@ function isUnique(ids: readonly string[]): boolean {
 /** The order a Velo client sends; its factory samples it from the fields (site card test-data). */
 @Fqn('velo.orders.CreateOrder')
 class CreateOrderDto {
-  @Field('leyyo.core.PlainText') branch!: string;
-  @Field('leyyo.core.Integer') quantity!: number;
+  @Field('leyyo.core.PlainText')
+  branch!: string;
+  @Field('leyyo.core.Integer')
+  quantity!: number;
 }
 
 // leyyo-sample-start: test#1

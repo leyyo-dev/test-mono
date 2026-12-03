@@ -99,7 +99,8 @@ describe('mockOf and outside the tests', () => {
 });
 
 class LinkRepo {
-  @Remember accessor last = 'none';
+  @Remember
+  accessor last = 'none';
 
   async load(id: string): Promise<string> {
     return Promise.resolve(id);

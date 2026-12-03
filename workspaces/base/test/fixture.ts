@@ -15,17 +15,23 @@ import { Controller } from '@leyyo/server';
 
 @Config('test.fixture.Orders', { prefix: 'ORDERS' })
 class OrdersConfig {
-  @Field('leyyo.core.PlainText') currency = 'EUR';
+  @Field('leyyo.core.PlainText')
+  currency = 'EUR';
 }
 
 export class OrderDto {
-  @Field('leyyo.core.PlainText') id!: string;
-  @Field('number') total!: number;
-  @Field('leyyo.core.PlainText') currency!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string;
+  @Field('number')
+  total!: number;
+  @Field('leyyo.core.PlainText')
+  currency!: string;
 }
 
 export class OrderParams {
-  @Path() @Field('leyyo.core.PlainText') id!: string;
+  @Path()
+  @Field('leyyo.core.PlainText')
+  id!: string;
 }
 
 @Injectable()
@@ -37,7 +43,8 @@ export class OrderRepo {
 
 @Controller({ path: '/orders' })
 export class OrderController {
-  @Inject(OrderRepo) accessor repo!: OrderRepo;
+  @Inject(OrderRepo)
+  accessor repo!: OrderRepo;
 
   @Get('/:id')
   @Input(OrderParams)

@@ -529,7 +529,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
           const decorate = this._partOf(inject, 'inject');
           @Injectable()
           class UserRepo {
-            @decorate('users') accessor connection!: C;
+            @decorate('users')
+            accessor connection!: C;
           }
           const host = this._target.host();
           this._onEnd(() => host.close());
