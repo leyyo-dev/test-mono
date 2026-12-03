@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, test, vi } from 'vitest';
 import { AssertionError, strict as assert } from 'node:assert';
 import { DeveloperError, lifecycle, NotFoundError } from '@leyyo/core';
@@ -234,5 +235,25 @@ describe('vitestConditions', () => {
     assert.equal(conditions.indexOf('@leyyo/x-mono'), conditions.lastIndexOf('@leyyo/x-mono'));
     conditions.push('extra');
     assert.ok(!vitestConditions.of('test', '@leyyo/x-mono').includes('extra'));
+  });
+});
+
+describe('the shared suites', () => {
+  test('[test-t156] define their tests with test and assert with node:assert and testMatch, never it or expect', () => {
+    for (const name of ['guard-suite.ts', 'data-source-suite.ts']) {
+      const source = fs.readFileSync(new URL(`../src/vitest/${name}`, import.meta.url), 'utf8');
+      const imported = (/import \{([^}]*)\} from 'vitest';/.exec(source)?.[1] ?? '')
+        .split(',')
+        .map((i) => i.trim());
+      assert.ok(imported.includes('test'), name);
+      assert.ok(!imported.includes('it') && !imported.includes('expect'), name);
+      assert.ok(source.includes("import { strict as assert } from 'node:assert';"), name);
+      assert.match(
+        source,
+        /import \{[^}]*\btestMatch\b[^}]*\} from '@leyyo\/core\/testing';/,
+        name,
+      );
+      assert.doesNotMatch(source, /\b(it|expect)\(/, name);
+    }
   });
 });

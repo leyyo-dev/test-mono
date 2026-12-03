@@ -80,7 +80,7 @@ describe('orders', () => {
 - The application: `get(key)`, `override(key, provider)` (the next resolution gets it; instances
   that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
-  never throws: an error result), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  never throws: an error result; test-t88), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
   `inCall(fn)` (runs `fn` as a call, so call-scoped instances get `complete`, `fail` and `release`),
   `logs`, `stop()` (it puts every state back, also when the stop of the lifecycle fails).
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
@@ -161,7 +161,7 @@ orders.make((order, { index }) => ({ total: order.total + index })); // or a fun
 ## `@leyyo/test/vitest`
 
 Needs `vitest` (an optional peer dependency). Its shared suites define their tests with `test` and
-assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` or `expect`.
+assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` or `expect` (test-t156).
 
 - `vitestKit.useTestApp(options)`: starts the application before the file (`per: 'test'`: before
   every test) and stops it after; the returned function answers the running one.
@@ -171,7 +171,7 @@ assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` o
   properties answering `undefined`. `values` starts members: a function becomes the
   implementation of the member's `vi.fn()`, anything else its value.
 - `vitestKit.mockOf<Interface>(undefined, values?)`: a mock by the interface alone; every member
-  read is a `vi.fn()`, made once; `then` never is, so the mock is not a promise.
+  read is a `vi.fn()`, made once; `then` never is, so the mock is not a promise (test-t143).
 - `vitestKit.mockInPlace(instance, values?)`: mocks the members of the live instance itself, for
   code that imports it (`slugTool`) instead of receiving it, and puts the originals back when the
   test ends. Inside a test or a `beforeEach` only; a frozen instance is
@@ -215,7 +215,7 @@ optional peer dependency, installed with `vitest`).
 
 `module` is left out of Vite's list: packages such as the AWS SDK point it at files Node cannot
 load (ES modules whose imports have no file extensions), and Node itself never reads it, so a test
-resolves a package as Node does when it runs. Every call answers a new array.
+resolves a package as Node does when it runs (test-t109). Every call answers a new array.
 
 ```ts
 import { vitestConditions } from '@leyyo/test/vitest';
@@ -239,7 +239,7 @@ conditions), so `defaultServerConditions` no longer needs an import from `vite` 
 
 The tests every package has for its guard (`src/guard.ts`, the first import of its `index.ts`):
 the package registers once per process, and a second copy fails at once with
-`leyyo.core.package.duplicate` naming it. It replaces the `guard.test.ts` written by hand:
+`leyyo.core.package.duplicate` naming it (test-t43). It replaces the `guard.test.ts` written by hand:
 
 ```ts
 import { guardSuite } from '@leyyo/test/vitest';
