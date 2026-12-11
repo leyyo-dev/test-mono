@@ -176,6 +176,13 @@ const ATTACHER = '@test/attacher';
 /** An empty config source, for the tests that need config loaded. */
 const EMPTY_CONFIG: ConfigSource = { name: 'test', keys: () => [], get: () => undefined };
 
+/** A config source that tries a required connection once at start (`CONNECTIONS_START_TRIES`). */
+const ONE_START_TRY: ConfigSource = {
+  name: 'test',
+  keys: () => ['CONNECTIONS_START_TRIES'],
+  get: (key) => (key === 'CONNECTIONS_START_TRIES' ? '1' : undefined),
+};
+
 /**
  * The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
  * drivers: the pool and the setup, the host, only the application attaches (`prv.6.5`,
@@ -361,6 +368,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       test.runIf(failOpen !== undefined)(
         `[test-t21] a required connection that cannot open stops the start`,
         async () => {
+          // One try: the tries again of an unavailable server at start are core's own tests.
+          config.load({ sources: [ONE_START_TRY] });
           const main = this._target.setup('main').attach();
           failOpen?.(main, true);
           const host = this._target.host();
