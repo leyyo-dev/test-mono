@@ -778,13 +778,14 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     const { area, failOpen, lazy, pool, unavailable } = this._target;
     const isCore = this._target.infra !== undefined;
     describe.runIf(lazy !== undefined)(`a connection that opens on its first use (dsr.3.8)`, () => {
-      test(`[test-t150] stays idle at bootstrap: not open, idle in connections and UP in its health check, without opening`, async () => {
+      test(`[test-t150] an optional one stays idle at bootstrap: not open, idle in connections and UP in its health check, without opening`, async () => {
         const part = this._partOf(lazy, 'lazy');
         this._plugInfra();
         config.load({ sources: [EMPTY_CONFIG] });
         const opened = this._recordingHook();
         pool.hook(opened.hook);
-        const main = part.setup('main').attach();
+        // Optional: the check of an idle required connection opens it (test-t158).
+        const main = part.setup('main').optional().attach();
         const host = this._target.host();
         this._onEnd(() => host.close());
         await host.connect();
@@ -796,8 +797,8 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
             `leyyo.${area}.not-open`,
           );
         }
-        // With health and metrics through the core: the check of an idle connection is UP and asks
-        // its server nothing.
+        // With health and metrics through the core: the check of an idle optional connection is UP
+        // and asks its server nothing.
         if (isCore) {
           testMatch.like(await this._componentOf(`${area}-main`), {
             status: 'UP',
@@ -808,6 +809,48 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
         assert.equal(main.isConnected, false);
         assert.deepEqual(opened.opened, []);
       });
+
+      test.runIf(isCore)(
+        `[test-t158] a required one stays idle at bootstrap, and its health check opens it before the first call`,
+        async () => {
+          const part = this._partOf(lazy, 'lazy');
+          this._plugInfra();
+          config.load({ sources: [EMPTY_CONFIG] });
+          const opened = this._recordingHook();
+          pool.hook(opened.hook);
+          const main = part.setup('main').attach();
+          const host = this._target.host();
+          this._onEnd(() => host.close());
+          await host.connect();
+          assert.equal(main.isConnected, false);
+          assert.equal(connections.find(area, 'main')?.isIdle, true);
+          const component = await this._componentOf(`${area}-main`);
+          testMatch.like(component, { status: 'UP' });
+          assert.notEqual(this._detailsOf(component)['connection'], 'idle');
+          await this._flush();
+          assert.equal(main.isConnected, true);
+          assert.equal(connections.find(area, 'main')?.isIdle, false);
+          assert.deepEqual(opened.opened, ['main']);
+        },
+      );
+
+      test.runIf(isCore && failOpen !== undefined)(
+        `[test-t159] the health check of a required one whose server is down reads DOWN before the first call`,
+        async () => {
+          const part = this._partOf(lazy, 'lazy');
+          this._plugInfra();
+          config.load({ sources: [EMPTY_CONFIG] });
+          const main = part.setup('main').attach();
+          const host = this._target.host();
+          this._onEnd(() => host.close());
+          failOpen?.(main, true);
+          // The start does not open it, so a server that is down does not stop it.
+          await host.connect();
+          testMatch.like(await this._componentOf(`${area}-main`), { status: 'DOWN' });
+          assert.equal(main.isConnected, false);
+          failOpen?.(main, false);
+        },
+      );
 
       test(`[test-t151] its first operations open it once, also when they come together; it closes at shutdown and stays closed`, async () => {
         const part = this._partOf(lazy, 'lazy');

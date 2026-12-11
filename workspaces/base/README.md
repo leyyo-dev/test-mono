@@ -326,10 +326,14 @@ dataSourceContractSuite(9, {
   its first use is given there with `eager: true`. Its lazy open is tested through `lazy`:
   - `lazy.setup(name)` gives a setup of the same driver that opens on its first use (`eager:
 false`), not attached.
-  - `[test-t150]`: after the host connects, the connection is not open, `connections` marks it
-    idle, and (with `infra`) its health check is `UP` with `details: { connection: 'idle' }`; no
-    `opened` hook fires. With `lazy.native`, reading it before the first use is the developer
-    error `leyyo.{area}.not-open`.
+  - `[test-t150]`: an optional connection (`.optional()`): after the host connects, it is not
+    open, `connections` marks it idle, and (with `infra`) its health check is `UP` with
+    `details: { connection: 'idle' }`; no `opened` hook fires. With `lazy.native`, reading it
+    before the first use is the developer error `leyyo.{area}.not-open`.
+  - `[test-t158]`, with `infra`: a required connection (the default) stays idle at start too, but
+    its health check opens it (one `opened` hook) and answers for the open connection.
+  - `[test-t159]`, with `infra` and `failOpen`: the health check of a required idle connection
+    whose server is down is `DOWN` before the first call.
   - `[test-t151]`: two first operations started together open it once (one `opened` hook), it is
     no longer idle, `native` answers and the health check is no longer idle; it closes at shutdown
     and an operation after that fails with the unavailable class. With `lazy.hold`, the open is
