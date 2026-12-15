@@ -77,8 +77,22 @@ describe('testKit.app', () => {
     app = await testKit.app({ config: { ORDERS_CURRENCY: 'TRY' } });
     const result = await app.call(OrderController, 'get', { id: 'o1' });
     testMatch.like(result, { ok: true, body: { id: 'o1', total: 12.5, currency: 'TRY' } });
-    assert.equal(result.ok && (result.body as Record<string, unknown>)['secret'], undefined);
+    assert.equal(result.ok && 'secret' in result.body, false);
     assert.equal(lifecycle.state, 'running');
+  });
+
+  test('[test-t161] the body of a call is typed as its method returns it, with no cast', async () => {
+    app = await testKit.app({ config: { ORDERS_CURRENCY: 'TRY' } });
+    const result = await app.call(OrderController, 'get', { id: 'o1' });
+    assert.ok(result.ok);
+    // `total` is a number and `currency` a string here for `npm run x:type`, not `unknown`.
+    const total: number = result.body.total;
+    const currency: string = result.body.currency;
+    assert.deepEqual([total, currency], [12.5, 'TRY']);
+    // A member known only as a string still compiles, with an `unknown` body.
+    const member = 'get';
+    const loose = await app.call(OrderController, member, { id: 'o1' });
+    testMatch.like(loose, { ok: true });
   });
 
   test('[test-t133] a call as a user carries its bearer token and headers in the call request', async () => {

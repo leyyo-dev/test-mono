@@ -8,6 +8,7 @@ import {
   type InvokeResult,
   type PublicError,
 } from '@leyyo/core';
+import { testTool, type UntilOptions } from '@leyyo/core/testing';
 import type { HttpReply } from '@leyyo/server';
 import { AssertionError } from 'node:assert';
 import { isDeepStrictEqual } from 'node:util';
@@ -69,6 +70,16 @@ export interface TestKit {
    * prefix, a fresh folder, and the sweep of those left behind. `vitestKit.useTempRoot` uses it.
    */
   tempRoot(repo: string): TestTempRoot;
+  /**
+   * Waits for what arrives later (a message consumed, a job run, a row written) instead of a loop
+   * of the test's own: asks `check` every `intervalMs` (10 by default) until it returns a truthy
+   * value, which it resolves with; a throw counts as not yet. `testTool.until` of
+   * `@leyyo/core/testing`.
+   * @example `const job = await testKit.until(() => sent.find((m) => m.to === 'ada@velo.app'));`
+   * @throws {DeveloperError} `leyyo.core.testing.until-timed-out` after `timeoutMs` (5000 by
+   * default), with the last error of `check` as `cause`.
+   */
+  until<T>(check: () => T | Promise<T>, options?: UntilOptions): Promise<NonNullable<T>>;
 }
 
 class TestKitImpl implements TestKit {
@@ -168,6 +179,9 @@ class TestKitImpl implements TestKit {
 
   tempRoot(repo: string): TestTempRoot {
     return new TestTempRootImpl(repo);
+  }
+  until<T>(check: () => T | Promise<T>, options?: UntilOptions): Promise<NonNullable<T>> {
+    return testTool.until(check, options);
   }
 
   /** An error, or a success, in a few words for a failure message. */

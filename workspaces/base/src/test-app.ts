@@ -42,6 +42,21 @@ export interface TestHttpOptions {
   readonly contextPath?: string;
 }
 
+/**
+ * The body of a successful `call` of a method: what it returns, awaited; `undefined` for a method
+ * that streams (an async iterable goes in `stream`).
+ */
+export type TestCallBody<F> = F extends (...args: never[]) => infer R
+  ? Awaited<R> extends AsyncIterable<unknown>
+    ? undefined
+    : Awaited<R>
+  : unknown;
+
+/** The result of `TestApp.call` of a method: a success with its typed body, or an error result. */
+export type TestCallResult<B> =
+  | (Omit<Extract<InvokeResult, { readonly ok: true }>, 'body'> & { readonly body: B })
+  | Extract<InvokeResult, { readonly ok: false }>;
+
 /** The context of one `call`: its correlation id, its values and a callback of the transport. */
 export interface TestCallOptions extends RunOptions {
   /**
@@ -119,8 +134,17 @@ export interface TestApp {
    * checks, input cast and validation, interceptors, the output whitelist, response pipes) without
    * a server, in a context of its own with the correlation id and the values of `options` (the
    * fields of `defineAslRules` by their tokens). Never throws: a failure is an error result
-   * (`testKit.errorOf(result)`).
+   * (`testKit.errorOf(result)`). With the name of a method of `cls`, the body of a success is
+   * typed as that method returns it (`TestCallResult`), so a test needs no cast: `if (result.ok)
+   * result.body.id`; the output whitelist only drops fields, so the type is at most wider.
    */
+  call<C extends AnyClass, M extends keyof InstanceType<C> & string>(
+    cls: C,
+    member: M,
+    input?: unknown,
+    options?: TestCallOptions,
+  ): Promise<TestCallResult<TestCallBody<InstanceType<C>[M]>>>;
+  /** `call` with a member known only as a string: the body of a success is `unknown`. */
   call(
     cls: AnyClass,
     member: string,
@@ -217,6 +241,24 @@ export class TestAppImpl implements TestApp {
     this.container.$testOverride(key, provider);
   }
 
+  /**
+   *
+   */
+  call<C extends AnyClass, M extends keyof InstanceType<C> & string>(
+    cls: C,
+    member: M,
+    input?: unknown,
+    options?: TestCallOptions,
+  ): Promise<TestCallResult<TestCallBody<InstanceType<C>[M]>>>;
+  /**
+   *
+   */
+  call(
+    cls: AnyClass,
+    member: string,
+    input?: unknown,
+    options?: TestCallOptions,
+  ): Promise<InvokeResult>;
   call(
     cls: AnyClass,
     member: string,

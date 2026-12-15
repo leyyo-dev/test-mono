@@ -261,3 +261,16 @@ describe('the temp folders of a repository', () => {
     assert.ok(path.basename(root.create(outer)).startsWith(root.prefix));
   });
 });
+
+describe('until', () => {
+  test('[test-t160] testKit.until waits for what arrives later and gives it; past timeoutMs it is a developer error', async () => {
+    const consumed: string[] = [];
+    setTimeout(() => consumed.push('orders.order-created'), 30);
+    const found = await testKit.until(() => consumed.find((t) => t.startsWith('orders.')));
+    assert.equal(found, 'orders.order-created');
+    await assert.rejects(
+      testKit.until(() => false, { timeoutMs: 30 }),
+      testMatch.error({ code: 'leyyo.core.testing.until-timed-out' }),
+    );
+  });
+});

@@ -80,7 +80,8 @@ describe('orders', () => {
 - The application: `get(key)`, `override(key, provider)` (the next resolution gets it; instances
   that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
-  never throws: an error result; test-t88), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  never throws: an error result; test-t88; the body of a success is typed as the method returns
+  it, so `if (result.ok) result.body.total` needs no cast, test-t161), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
   `inCall(fn)` (runs `fn` as a call, so call-scoped instances get `complete`, `fail` and `release`),
   `logs`, `stop()` (it puts every state back, also when the stop of the lifecycle fails).
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by
@@ -104,6 +105,11 @@ describe('orders', () => {
   (`leyyo.test.file-outside`).
 - `testKit.tempRoot(repo)`: the temp folders of a repository's tests (`leyyo-test-<repo>-XXXXXX`):
   `prefix`, `create(outer)`, and `sweep(outer)`, which removes those left a day ago or earlier.
+- `testKit.until(check, { timeoutMs, intervalMs })`: waits for what arrives later (a message
+  consumed, a job run) instead of a loop of the test's own; asks `check` every 10 ms until it
+  returns a truthy value and gives it. A throw counts as not yet; past `timeoutMs` (5000) it fails
+  with `leyyo.core.testing.until-timed-out` (`testTool.until` of `@leyyo/core/testing`):
+  `const job = await testKit.until(() => sent.find((m) => m.to === 'ada@velo.app'));`
 
 ```ts
 const server = await testKit.httpServer((request) =>
