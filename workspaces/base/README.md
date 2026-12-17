@@ -270,9 +270,9 @@ unavailable class; a connection cut from its server is down and unavailable, and
 it), health checks (non-critical, down, `required` and `usedBy`, an aborted signal answered at once
 with its reason), the hooks of the area and of one connection (`opened`/`closed`, transports,
 override, `sourceHooks`, failing hooks), and the metrics (counted and timed by connection, nothing
-before a metrics package is plugged in), and with `lazy` a connection that opens on its first use
-(`dsr.3.8`). A section whose part of the target is left out (`bare`, `failOpen`, `drop`, `inject`,
-`infra`, `lazy`) is skipped.
+before a metrics package is plugged in), with `lazy` a connection that opens on its first use
+(`dsr.3.8`), and with `listen` the listeners of a messaging area. A section whose part of the
+target is left out (`bare`, `failOpen`, `drop`, `inject`, `infra`, `lazy`, `listen`) is skipped.
 
 An area registers its health checks and creates its metrics through the contracts of
 `@leyyo/core` (`healthChecks`, `metricFactory`), never through `@leyyo/app-infra`. Its test gives
@@ -350,6 +350,23 @@ false`), not attached.
     stop the start; the first operation fails with the unavailable class and the next one, once
     the server is back, opens it.
   - Leave `native` out for a driver without one, `hold` for one that cannot hold its open.
+- `listen` is for a messaging area (broker listeners, MQTT and Pub/Sub subscribers, queue
+  workers). `listen.define(name)` defines the listener class of the section, bound to the
+  connection `name`, once per file; `listen.setup(name, isListening)` gives a connection that is not
+  eager, its listeners started at start or held back; `deliver` sends one message to the listener
+  and resolves whether it got it; `start`, `held` and `running` read the area's listener registry;
+  `heldLine` is the start of the log line of held listeners; `reset` stops the listeners after every
+  test.
+  - `[test-t162]`: a connection with a listener opens at start though it is not eager, also with
+    `{AREA}_EAGER=false`, and its listener gets a message; one without a listener stays closed.
+  - `[test-t163]`: a held listener does not start: its connection stays idle, the line of
+    `heldLine` is logged once at `info`, `held()` names it, and (with `infra`) the health check is
+    `UP` with `details: { connection: 'idle', held: [name] }`; `start(name)` opens the connection,
+    runs the listener and marks the connection inbound.
+  - `[test-t164]`: `{AREA}_LISTENERS=off` holds every listener back, over `isListening`; `start()`
+    starts them all.
+  - `[test-t165]`, with `listen.sendOnly`: a listener bound to a driver that only sends is
+    `leyyo.core.connections.inbound-on-outbound` at start.
 - After every test, after `reset`, the suite resets `healthChecks`, `metricFactory` and
   `drainNeeds`. So an area creates its metrics at their first use (not at import) and its own
   `$testReset` forgets them, or they would stay unbound after the first test.

@@ -3,6 +3,7 @@ import { afterEach, describe, test, vi } from 'vitest';
 import {
   config,
   connections,
+  logger,
   Container,
   DeveloperError,
   drainNeeds,
@@ -100,6 +101,45 @@ export interface DataSourceContractLazy<C extends DataSourceContractConnection> 
   readonly hold?: (connection: C) => () => void;
 }
 
+/**
+ * The listeners of a messaging area (broker listeners, MQTT and Pub/Sub subscribers, queue
+ * workers) for the contract: a listener bound to a connection opens it at start, and one held
+ * back waits until it is started.
+ */
+export interface DataSourceContractListen<C extends DataSourceContractConnection> {
+  /**
+   * Defines the listener class the section uses, bound to the connection `name`, and gives its
+   * class name; the suite calls it once per file, as decorators register for the process:
+   * `(name) => { @Listener({ broker: name, purpose: 'audit' }) class AuditListener {...}; return AuditListener.name; }`.
+   */
+  define(name: string): string;
+  /**
+   * A setup of a connection named `name` that is not eager, its listeners started at start
+   * (`isListening`) or held back: `BrokerMemory.create(name).configure({ listeners: isListening, eager: false })`.
+   */
+  setup(name: string, isListening: boolean): DataSourceContractSetup<C>;
+  /**
+   * Sends one message to the listener of `define` through `connection` and resolves whether it
+   * got it (publish, then drain).
+   */
+  deliver(connection: C): Promise<boolean>;
+  /** Starts the held listeners of `name`, of every connection without it: `listeners.start`. */
+  start(name?: string): Promise<void>;
+  /** The class names of the held listeners of `name`, of every connection without it. */
+  held(name?: string): readonly string[];
+  /** How many listeners run: `listeners.list().length`. */
+  running(): number;
+  /** The start of the log line that says listeners are held back: `listeners held back`. */
+  readonly heldLine: string;
+  /**
+   * A setup of a driver that only sends, for a listener bound to it (a developer error at
+   * start); leave it out for an area without one.
+   */
+  readonly sendOnly?: (name: string) => DataSourceContractSetup<C>;
+  /** Stops the listeners and forgets what runs, after every test: `listeners.stop()` and its reset. */
+  reset(): Promise<void>;
+}
+
 /** What `dataSourceContractSuite` tests: an area of data sources and one driver of it. */
 export interface DataSourceContractTarget<C extends DataSourceContractConnection> {
   /**
@@ -164,6 +204,11 @@ export interface DataSourceContractTarget<C extends DataSourceContractConnection
    */
   readonly lazy?: DataSourceContractLazy<C>;
   /**
+   * The listeners of a messaging area: it turns on the section of listeners opening a connection
+   * at start and held listeners; without it the section is skipped.
+   */
+  readonly listen?: DataSourceContractListen<C>;
+  /**
    * The resets of the area after every test, besides those of the suite (`pool.$testReset()`,
    * `connections`, `sourceHooks`, `config`): `graphdbMetrics.$testReset()`.
    */
@@ -187,7 +232,7 @@ const ONE_START_TRY: ConfigSource = {
  * The contract every data source area keeps (the leyyo `dsr` rule), tested through one of its
  * drivers: the pool and the setup, the host, only the application attaches (`prv.6.5`,
  * `prv.6.6`), optional connections and health checks, the hooks of the area and of one
- * connection, the metrics, and with `lazy` a connection that opens on its first use (`dsr.3.8`). `_file`, the number of the test file, is kept for the callers; the
+ * connection, the metrics, with `lazy` a connection that opens on its first use (`dsr.3.8`), and with `listen` the listeners of a messaging area. `_file`, the number of the test file, is kept for the callers; the
  * tests carry ids of their own. A section whose part of the target is left out is skipped:
  *
  * ```ts
@@ -247,6 +292,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
       vi.useRealTimers();
       const closers = this._closers.splice(0);
       await Promise.allSettled(closers.map((c) => c()));
+      await target.listen?.reset();
       target.pool.$testReset();
       connections.$testReset();
       sourceHooks.$testReset();
@@ -271,6 +317,7 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
     this._ownHooks();
     this._metrics();
     this._lazy();
+    this._listen();
   }
 
   private _pool(): void {
@@ -912,6 +959,97 @@ class DataSourceContractSuite<C extends DataSourceContractConnection> {
           failOpen?.(main, false);
           await this._target.operate(main);
           assert.equal(main.isConnected, true);
+        },
+      );
+    });
+  }
+
+  /** The listeners of a messaging area, with `listen`. */
+  private _listen(): void {
+    const { area, listen } = this._target;
+    const isCore = this._target.infra !== undefined;
+    const key = area.toUpperCase();
+    // The listener of the section, defined once for the file: decorators register for the process.
+    let listener: string | undefined;
+    const listenerOf = (part: DataSourceContractListen<C>): string => {
+      listener ??= part.define('listened');
+      return listener;
+    };
+    describe.runIf(listen !== undefined)(`listeners`, () => {
+      test(`[test-t162] a connection with a listener opens at start though it is not eager, and the listener gets its messages; ${key}_EAGER=false does not hold it`, async () => {
+        const part = this._partOf(listen, 'listen');
+        listenerOf(part);
+        config.load({ sources: [testTool.source({ [`${key}_EAGER`]: 'false' })] });
+        const listened = part.setup('listened', true).attach();
+        const other = part.setup('other', true).attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        testMatch.same([listened.isConnected, other.isConnected], [true, false]);
+        assert.equal(part.running(), 1);
+        assert.equal(await part.deliver(listened), true);
+      });
+
+      test(`[test-t163] a held listener does not start at start: logged once, its connection idle and its check showing it, until it is started`, async () => {
+        const part = this._partOf(listen, 'listen');
+        const name = listenerOf(part);
+        this._plugInfra();
+        config.load({ sources: [EMPTY_CONFIG] });
+        const lines = logger.$testCapture();
+        const listened = part.setup('listened', false).optional().attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        assert.equal(listened.isConnected, false);
+        assert.equal(part.running(), 0);
+        testMatch.same(part.held(), [name]);
+        testMatch.same(part.held('other'), []);
+        const held = lines.filter((l) => l.message.startsWith(part.heldLine));
+        assert.equal(held.length, 1);
+        assert.equal(held[0]?.level, 'info');
+        if (isCore) {
+          testMatch.like(await this._componentOf(`${area}-listened`), {
+            status: 'UP',
+            details: { connection: 'idle', held: [name] },
+          });
+        }
+        await part.start('listened');
+        assert.equal(listened.isConnected, true);
+        assert.equal(part.running(), 1);
+        testMatch.same(part.held(), []);
+        assert.equal(connections.find(area, 'listened')?.hasInbound, true);
+        assert.equal(await part.deliver(listened), true);
+      });
+
+      test(`[test-t164] ${key}_LISTENERS=off holds the listeners of every connection back, over its own setting`, async () => {
+        const part = this._partOf(listen, 'listen');
+        const name = listenerOf(part);
+        config.load({ sources: [testTool.source({ [`${key}_LISTENERS`]: 'off' })] });
+        const listened = part.setup('listened', true).attach();
+        const host = this._target.host();
+        this._onEnd(() => host.close());
+        await host.connect();
+        assert.equal(listened.isConnected, false);
+        testMatch.same(part.held('listened'), [name]);
+        await part.start();
+        assert.equal(part.running(), 1);
+        assert.equal(await part.deliver(listened), true);
+      });
+
+      test.runIf(listen?.sendOnly !== undefined)(
+        `[test-t165] a listener bound to a driver that only sends is a developer error at start`,
+        async () => {
+          const part = this._partOf(listen, 'listen');
+          listenerOf(part);
+          config.load({ sources: [EMPTY_CONFIG] });
+          const listened = this._partOf(part.sendOnly, 'listen.sendOnly')('listened').attach();
+          const host = this._target.host();
+          this._onEnd(() => host.close());
+          assert.equal(
+            await testTool.rejectionCodeOf(host.connect()),
+            'leyyo.core.connections.inbound-on-outbound',
+          );
+          assert.equal(listened.isConnected, false);
         },
       );
     });

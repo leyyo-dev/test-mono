@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-17)
+
+Listen part of the data-source contract suite (test-153)
+
 ## 2.0.39 (2026-12-15)
 
 testKit.until; the body of app.call typed by its method (test-129, test-157)
