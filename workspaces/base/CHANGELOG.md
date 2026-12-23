@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.42 (2026-12-23)
+
+tests: the suite passes against the built packages (test:dist)
+
 ## 2.0.41 (2026-12-23)
 
 test: vitestKit.useRealRun records a suite's run against a real server in docs/real-runs.json (site-33)

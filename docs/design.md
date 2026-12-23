@@ -35,7 +35,12 @@ repositories). A forgotten one leaked state into the next test.
 4. **The kit attaches for the application**: `attachGuard` (`prv.6.5`) skips the frames of
    `@leyyo/test`, so the kit attaches the in-memory HTTP server itself. It is on whenever the test
    loaded `@leyyo/server`, which needs a server for its controllers even when the test only calls
-   them.
+   them. The stand-in package of `dataSourceContractSuite` (test-t23, an attach from another
+   package) runs its attach from code compiled under a file name of its own in the fixture's
+   folder (`node:vm`, 2026-12-23, Claude's decision): with source maps on, a frame of the built
+   fixture file is named by its source file (`src/vitest/fixtures/`), which is the kit's own
+   folder and not the one registered (`dist/vitest/fixtures/`), so the attach passed as the kit's
+   and the test failed under `npm run test:dist`.
 5. **SQL in tests**: SQLite `:memory:` through the SQLite driver of leyyo/sql-mono, attached in
    `setup` (`SqlSqlite.create().configure({ file: ':memory:' }).attach()`); one line, so no helper.
    SQL a dialect of its own uses runs against the real container.
