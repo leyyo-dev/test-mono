@@ -1,0 +1,10 @@
+{
+  "leyyo.test.RealRunKind": "2.0.0",
+  "leyyo.test.RealRunKind#account": "2.0.0",
+  "leyyo.test.RealRunKind#container": "2.0.0",
+  "leyyo.test.RealRunKind#emulator": "2.0.0",
+  "leyyo.test.RealRunKind#server": "2.0.0",
+  "leyyo.test.RealRunResult": "2.0.0",
+  "leyyo.test.RealRunResult#fail": "2.0.0",
+  "leyyo.test.RealRunResult#pass": "2.0.0"
+}

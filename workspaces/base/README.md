@@ -191,6 +191,8 @@ assert with `node:assert` and `testMatch` of `@leyyo/core/testing`, never `it` o
   file gets a temp folder of its own as `os.tmpdir()`, removed with all it holds when the file
   ends; the folders a run cut short left behind are swept first. `env` points variables to
   folders inside it (`{ NODE_COMPILE_CACHE: 'node-compile-cache' }`).
+- `vitestKit.useRealRun({ package, target, kind })`: the suite that needs a real server records
+  its run in `docs/real-runs.json` of the repository; see "Runs against real servers" below.
 
 With `per: 'file'` (the default) the tests of a file share one application: an `override(...)`
 and the captured `logs` of one test stay for the next; use `per: 'test'` when that matters.
@@ -211,6 +213,73 @@ test('[orders-t2] a taken slug gets a suffix', async () => {
 
 Fields that hold values (not functions) are left out of the mock unless `values` gives them; a
 mock by the interface alone knows no member, so its values come only from `values`.
+
+### Runs against real servers: `vitestKit.useRealRun(run)`
+
+A suite that needs a real server runs only when its keys are set (`testTool.envOf(...)`,
+`describe.skipIf(...)`). It says once what it runs against, first in its `describe`; after the
+suite its line is in `docs/real-runs.json` at the repository root (the monorepo root above the
+workspace), from which the site builds the "Last real run" of every package:
+
+```ts
+import { vitestKit } from '@leyyo/test/vitest';
+
+const url = testTool.envOf('DOCUMENT_COUCHBASE')['url'];
+
+describe.skipIf(url === undefined)('Couchbase server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/document-couchbase',
+    target: 'Couchbase Server 8.0.3 (couchbase/server:8.0.3)',
+    kind: 'container',
+  });
+  // ... the tests
+});
+```
+
+```bash
+LEYYO_REAL_RUNS=1 npm test
+```
+
+```json
+{
+  "runs": [
+    {
+      "package": "@leyyo/document-couchbase",
+      "target": "Couchbase Server 8.0.3 (couchbase/server:8.0.3)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 39
+    }
+  ]
+}
+```
+
+- **Off unless switched on**: nothing is written without `LEYYO_REAL_RUNS=1` (or `true`), so the
+  daily `npm run check` of a machine whose server keys are always set, and a CI, leave the tracked
+  file alone. Switch it on for the run that is meant to be the record: the whole suite, not one
+  test picked with `-t` (a line says how many tests ran, whichever ran).
+- **A skipped suite writes nothing**: Vitest runs no hook of a suite whose tests are all skipped.
+- `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs),
+  `container` (an image of the Docker catalog) or `emulator` (`RealRunKindItems`); `target` is
+  the text the site shows. An unknown kind or an empty package or target is
+  `leyyo.test.real-run-invalid` when the file is collected, also with the switch off.
+- `result` is `pass` only when every test that ran and every hook of the suite passed; `tests` is
+  the number that ran (skipped ones do not count, tests of inner suites do). A `beforeAll` that
+  failed is `fail` with `tests: 0`. Called at the level of the file, it covers all its tests.
+- **One line per package, target, kind and day**: several suites and test files of one package
+  (`mongodb.test.ts`, `limits.test.ts`) add up to one line, the sum of the last result of each
+  suite that ran that day; a second run of the day replaces the line, and a run with the same
+  outcome does not touch the file. Lines of earlier days are never changed, so the file grows by
+  at most one line a day per target. The parts of the day are kept in
+  `node_modules/.cache/leyyo-test/real-runs.json`, never committed.
+- The file is created when missing, written as Prettier formats it, through a temp file and a
+  rename, behind a lock folder: test files that end at the same time lose no line. A lock left by
+  a run cut short is taken over after 30 seconds; a file that is not `{ "runs": [...] }` is
+  refused (`leyyo.test.real-runs-unreadable`) and left as it is.
+- Another runner calls `realRuns.record(run, { file, name, tests, failed })` of `@leyyo/test`
+  itself; `realRuns.tally(task)` counts the tests of a task tree, `realRuns.rootOf(file)` finds
+  the repository.
 
 ### `vitestConditions.of(mode, sourceCondition)`
 

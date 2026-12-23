@@ -14,6 +14,7 @@ import {
 } from 'vitest';
 import { DeveloperError } from '@leyyo/core';
 import type { TestHttpHandler, TestHttpServer } from '../http-server.ts';
+import { realRuns, type RealRunOptions, type RealRunTarget } from '../real-runs.ts';
 import type { TestApp, TestAppOptions } from '../test-app.ts';
 import type { TestFiles, TestFolder } from '../test-folder.ts';
 import type { TestTempRoot } from '../test-temp-root.ts';
@@ -109,6 +110,16 @@ export interface VitestKit {
    * (`{ NODE_COMPILE_CACHE: 'node-compile-cache' }`).
    */
   useTempRoot(setupUrl: string, env?: Readonly<Record<string, string>>): TestTempRoot;
+  /**
+   * Records the run of a suite that needs a real server in `docs/real-runs.json` of the
+   * repository (`realRuns.record`): call it once, first in the gated `describe` (at the level of
+   * the file: for all its tests). After the suite, with `LEYYO_REAL_RUNS=1`, the line of `run`
+   * gets the tests that ran and `pass` only when all of them and the hooks passed. A skipped
+   * suite (`describe.skipIf(url === undefined)`) runs no hook, so it writes nothing.
+   * @throws {DeveloperError} `leyyo.test.real-run-invalid` at once for an empty package or target
+   * or an unknown kind; after the suite, the errors of `realRuns.record`.
+   */
+  useRealRun(run: RealRunTarget, options?: RealRunOptions): void;
 }
 
 class VitestKitImpl implements VitestKit {
@@ -223,6 +234,19 @@ class VitestKitImpl implements VitestKit {
       fs.rmSync(own, { recursive: true, force: true });
     });
     return root;
+  }
+
+  useRealRun(run: RealRunTarget, options: RealRunOptions = {}): void {
+    // Checked at once: the switch is off and the suite empty, so nothing is written.
+    realRuns.record(run, { file: '', name: '', tests: 0, failed: false }, { env: {} });
+    // eslint-disable-next-line no-empty-pattern -- Vitest reads the first parameter as fixtures and takes only a destructuring pattern
+    afterAll(({}, suite) => {
+      realRuns.record(
+        run,
+        { file: suite.file.filepath, name: suite.fullTestName ?? '', ...realRuns.tally(suite) },
+        options,
+      );
+    });
   }
 
   useHttpServer(handler: TestHttpHandler): () => TestHttpServer {
@@ -386,6 +410,6 @@ class VitestKitImpl implements VitestKit {
 
 /**
  * The Vitest helpers: `vitestKit.useTestApp(...)`, `vitestKit.mockOf(...)`,
- * `vitestKit.mockInPlace(...)`, `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`.
+ * `vitestKit.mockInPlace(...)`, `vitestKit.httpServer(...)`, `vitestKit.useHttpServer(...)`, `vitestKit.tempFolder(...)`, `vitestKit.useRealRun(...)`.
  */
 export const vitestKit: VitestKit = new VitestKitImpl();

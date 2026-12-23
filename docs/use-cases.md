@@ -338,3 +338,37 @@ dataSourceContractSuite(9, {
 - A double open under concurrent first calls is caught by the suite, not in production.
 
 **test-u155** test-t150, test-t151, test-t152
+
+## The last run against a real server, recorded by the suite itself (2026-12-23)
+
+**Situation.** A driver's README says it was tested against Couchbase 8, but nobody can say when:
+the suite that needs the server is skipped wherever its keys are missing, so a green check proves
+nothing about the real server. The site shows a "Last real run" per package, and its lines were
+written by hand.
+
+**In NestJS.** Nothing records it; a team keeps such a list in a wiki, if at all.
+
+**What Leyyo offers.** The gated suite says once what it runs against; a run with
+`LEYYO_REAL_RUNS=1` writes its line (date, pass or fail, the number of tests that ran) to
+`docs/real-runs.json` of the repository. A skipped suite writes nothing, the suites of one package
+add up to one line, and a second run of the day replaces the line instead of adding one.
+
+```ts
+describe.skipIf(url === undefined)('Couchbase server', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/document-couchbase',
+    target: 'Couchbase Server 8.0.3 (couchbase/server:8.0.3)',
+    kind: 'container',
+  });
+  // ... the tests
+});
+```
+
+**What it brings.**
+
+- The claim "runs on the real server" has a date, a result and a test count next to it, written by
+  the run itself.
+- The daily checks leave the tracked file alone: only a run switched on is a record.
+- Test files that end together lose no line.
+
+**test-u178** test-t166, test-t167, test-t168, test-t169, test-t170, test-t171, test-t172, test-t173, test-t174, test-t175, test-t176, test-t177

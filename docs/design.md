@@ -42,6 +42,35 @@ repositories). A forgotten one leaked state into the next test.
 6. **Remotes in tests**: `remote: true` attaches `MemoryHttpClientProvider` of `@leyyo/http/testing`
    (2026-11-08), whose handler sends every request to the in-memory server; a remote of the service
    calls the service itself.
+7. **Runs against real servers** (2026-12-23, site-33; the decisions below are Claude's, taken
+   without the user): `vitestKit.useRealRun({ package, target, kind })` in a gated suite writes
+   its line to `docs/real-runs.json` of the repository through `realRuns.record` (runner-neutral,
+   in `@leyyo/test`).
+   - **Off unless `LEYYO_REAL_RUNS=1`.** Weighed against always-on: the file is tracked, the
+     server keys of a developer machine are set all the time, and every repository is checked many
+     times a day (also by agents that stage only their own files), so an always-on write would
+     leave a changed `docs/real-runs.json` in every repository every day, and a run of one test
+     (`-t`, one file) would be recorded as the run of the package. The switch makes a line a
+     deliberate record; CI simply never sets it, so no CI check is needed.
+   - **One line per package, target, kind and day**, replaced by the next run of the day; lines of
+     earlier days stay (the todo's append-only: the site keeps the newest line per package and
+     target). The same outcome does not rewrite the file.
+   - **Suites add up.** A package with several gated suites or files (document-mongodb has four)
+     gets one line: the sum of the last result of each suite that ran that day, kept in
+     `node_modules/.cache/leyyo-test/real-runs.json` (untracked in every repository). No run
+     identity is needed for it, and running one file again changes only its own part.
+   - **The count comes from Vitest's task tree** in an `afterAll` of the suite (`pass` and `fail`
+     states; a failed hook marks the suite). A skipped suite runs no hook, which is what keeps it
+     from writing. `afterAll(({}, suite) => ...)` carries the one `eslint-disable` of the file:
+     Vitest 5 reads the first parameter as fixtures and takes only a destructuring pattern.
+   - **A lock folder, not a merge**: workers are processes (forks), so the read-change-rename of
+     the file is guarded by `mkdir` of `real-runs.lock` next to the state, waited for with
+     `Atomics.wait` (a test file with fake timers cannot stall it), given up after 10 seconds and
+     taken over when 30 seconds old. Two waiters that take over the same stale lock in the same
+     instant could both hold it; it needs a run cut short and two files ending within a
+     millisecond, and the worst outcome is one lost line of that run.
+   - `RealRunKind` and `RealRunResult` are literals (`lit`), registered in `src/literals.ts`.
+   - Not done here: the other repositories do not call it yet (adoption is planned per repository).
 
 ## NestJS and the kit
 

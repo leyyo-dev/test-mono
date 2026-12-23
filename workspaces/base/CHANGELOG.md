@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.41 (2026-12-23)
+
+test: vitestKit.useRealRun records a suite's run against a real server in docs/real-runs.json (site-33)
+
 ## 2.0.40 (2026-12-17)
 
 Listen part of the data-source contract suite (test-153)
