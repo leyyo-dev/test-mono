@@ -232,7 +232,9 @@ class VitestKitImpl implements VitestKit {
     afterAll(() => {
       vi.unstubAllEnvs();
       fs.rmSync(own, { recursive: true, force: true });
-    });
+      // A folder with installed projects takes longer than Vitest's 10 s on a busy disk, and the
+      // file then failed with every test passed.
+    }, 60_000);
     return root;
   }
 

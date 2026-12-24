@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.44 (2026-12-24)
+
+the temp folder of a test file has 60 s to be removed, so a busy disk fails no file whose tests passed
+
 ## 2.0.43 (2026-12-24)
 
 vitestConditions.of adds module-sync, so a test loads one copy of a package (common-2070)
