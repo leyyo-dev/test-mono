@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test",
-  "version": "2.0.45",
+  "version": "2.0.46",
   "description": "The test kit of Leyyo: test applications, overrides, handler calls without a server, captured logs and one reset of every state",
   "keywords": [
     "leyyo",
@@ -34,6 +34,11 @@
       "@leyyo/test-mono": "./src/vitest/index.ts",
       "types": "./dist/vitest/index.d.ts",
       "default": "./dist/vitest/index.js"
+    },
+    "./vitest-config": {
+      "@leyyo/test-mono": "./src/vitest-config/index.ts",
+      "types": "./dist/vitest-config/index.d.ts",
+      "default": "./dist/vitest-config/index.js"
     }
   },
   "files": [
@@ -65,7 +70,8 @@
     "@leyyo/http": "^2.0.52",
     "@leyyo/server": "^2.0.93",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "esbuild": "^0.28.2"
   },
   "peerDependenciesMeta": {
     "@leyyo/doc": {
@@ -81,6 +87,9 @@
       "optional": true
     },
     "vitest": {
+      "optional": true
+    },
+    "esbuild": {
       "optional": true
     }
   },

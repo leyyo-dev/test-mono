@@ -454,6 +454,26 @@ After every test the suite closes the hosts and connections it opened, then rese
 `connections`, `sourceHooks`, `config` and the target's own `reset` (and with `infra` the three contracts of the
 core).
 
+## `@leyyo/test/vitest-config`
+
+The whole Vitest config of a Leyyo application, in two lines (nvl-1036):
+
+```ts
+import { leyyoVitest } from '@leyyo/test/vitest-config';
+
+export default leyyoVitest.config();
+```
+
+It runs the standard (TC39) decorators: Vite's own transformer (Oxc) leaves them as they are and
+Node.js cannot run them yet, so `.ts` files outside `node_modules` go through esbuild, the class
+names kept (`oxc: false` with the plugin `leyyo:tc39-decorators`). The tests are
+`test/**/*.test.ts` on Node, with the `@Lazy()` classes loaded before the start
+(`LEYYO_LAZY=off`). `config({ test: { setupFiles: ['./vitest.setup.ts'] }, plugins: [...] })`
+merges the `test` options over these (its `env` too) and adds the plugins after the decorators';
+`leyyoVitest.plugin()` is the plugin alone, for a config of its own (test-t182, test-t183). It
+needs `esbuild` and `vitest` (optional peers) and is its own entry point, so the tests never load
+esbuild through `@leyyo/test/vitest`.
+
 ## Databases and other areas
 
 The kit knows no area. A test attaches the memory implementation of each area it needs in
