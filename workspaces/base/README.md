@@ -283,14 +283,24 @@ LEYYO_REAL_RUNS=1 npm test
 
 ### `vitestConditions.of(mode, sourceCondition)`
 
-The resolve conditions of a monorepo's root `vitest.shared.ts`: in `--mode dist` Vite's
-`defaultServerConditions`, so the packages of the repository load from their built `dist/`; in any
-other mode the repository's own source condition first, then the same list. Needs `vite` (an
-optional peer dependency, installed with `vitest`).
+The resolve conditions of a monorepo's root `vitest.shared.ts`: in `--mode dist` the conditions
+Node itself has, so the packages of the repository load from their built `dist/`; in any other mode
+the repository's own source condition first, then the same list. Needs `vite` (an optional peer
+dependency, installed with `vitest`).
 
-`module` is left out of Vite's list: packages such as the AWS SDK point it at files Node cannot
-load (ES modules whose imports have no file extensions), and Node itself never reads it, so a test
-resolves a package as Node does when it runs (test-t109). Every call answers a new array.
+The list is Vite's `defaultServerConditions` with two changes, so a test resolves a package as Node
+does when it runs:
+
+- `module` is left out: packages such as the AWS SDK point it at files Node cannot load (ES modules
+  whose imports have no file extensions), and Node itself never reads it (test-t109).
+- `module-sync` is added: Node has it for `import` and `require` alike as long as it can `require`
+  an ES module (always on Node 24 and later, unless `--no-experimental-require-module` turns it off;
+  then the kit leaves it out too). Without it a test got the CommonJS file of a package such as
+  `graphql` 17 while the packages in `node_modules` got its ES module: two copies, and an error such
+  as "GraphQLNonNull from another module or realm" (test-t179).
+
+The order of the conditions means nothing; the order of the keys in the package's `exports` decides
+(test-t180). Every call answers a new array.
 
 ```ts
 import { vitestConditions } from '@leyyo/test/vitest';

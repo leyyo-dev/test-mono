@@ -76,6 +76,16 @@ repositories). A forgotten one leaked state into the next test.
      millisecond, and the worst outcome is one lost line of that run.
    - `RealRunKind` and `RealRunResult` are literals (`lit`), registered in `src/literals.ts`.
    - Not done here: the other repositories do not call it yet (adoption is planned per repository).
+8. **`vitestConditions` answers Node's own conditions** (2026-12-24, common-2070; Claude's decision):
+   Vite's server conditions without `module` and with `module-sync`. Dropping `module` alone left a
+   gap: Vite took the `node` file of `graphql` 17 (CommonJS) for the test, and Node its
+   `module-sync` file (an ES module) for the packages in `node_modules`, two realms in one test.
+   - `module-sync` follows `process.features.require_module`, as Node's own condition does.
+   - The opposite, a config that keeps `module`, hides the gap: Vitest hands `ssr.resolve.conditions`
+     to its workers as `--conditions`, so Node reads the bundler's file too. Such a test runs on a
+     file no application loads, so this repository's own `vitest.shared.ts` moved to the kit.
+   - test-t179 and test-t180 load small packages from a temp folder through a Vite server and through
+     Node, and compare the files.
 
 ## NestJS and the kit
 

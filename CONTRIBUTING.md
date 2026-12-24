@@ -27,6 +27,8 @@ needs it.
   file, right after the instance.
 - Inside this repository packages resolve to their source through the `@leyyo/test-mono`
   condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+  `vitest.shared.ts` takes the conditions from `vitestConditions` by its source path, so the tests of
+  the kit run under the conditions it gives the other repositories.
 
 ## Code
 

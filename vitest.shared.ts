@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
-import { defaultServerConditions, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
+// From its source by path: the config loads before any build, without the source condition.
+import { vitestConditions } from './workspaces/base/src/vitest/vitest-conditions.ts';
 
 // Vite 8's Oxc transformer only transforms legacy (experimentalDecorators) decorators; it leaves
 // standard TC39 decorators as they are and Node cannot run them.
@@ -40,10 +42,7 @@ interface LeyyoTestFiles {
  */
 export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defineConfig> {
   return defineConfig(({ mode }): ViteUserConfig => {
-    const conditions =
-      mode === 'dist'
-        ? [...defaultServerConditions]
-        : ['@leyyo/test-mono', ...defaultServerConditions];
+    const conditions = vitestConditions.of(mode, '@leyyo/test-mono');
     return {
       oxc: false,
       plugins: [tc39Decorators],

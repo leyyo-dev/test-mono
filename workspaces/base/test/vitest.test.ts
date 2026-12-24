@@ -4,7 +4,7 @@ import { AssertionError, strict as assert } from 'node:assert';
 import { DeveloperError, lifecycle, NotFoundError } from '@leyyo/core';
 import { testKit } from '@leyyo/test';
 import { vitestConditions, vitestKit } from '@leyyo/test/vitest';
-import { defaultServerConditions } from 'vite';
+import { createServer, defaultServerConditions } from 'vite';
 import { OrderController, OrderRepo } from './fixture.ts';
 import { slugTool, titleSlug, type SlugTool } from './fixtures/slug-tool.ts';
 
@@ -210,13 +210,13 @@ describe('mockInPlace', () => {
 });
 
 describe('vitestConditions', () => {
-  const server = defaultServerConditions.filter((c) => c !== 'module');
+  const server = [...defaultServerConditions.filter((c) => c !== 'module'), 'module-sync'];
 
-  test('[test-t107] dist mode answers the server conditions of Vite without the source condition', () => {
+  test('[test-t107] dist mode answers the conditions of Node without the source condition', () => {
     assert.deepEqual(vitestConditions.of('dist', '@leyyo/x-mono'), server);
   });
 
-  test('[test-t108] any other mode adds the source condition to the server conditions', () => {
+  test('[test-t108] any other mode adds the source condition to the conditions of Node', () => {
     assert.deepEqual(vitestConditions.of('test', '@leyyo/x-mono'), ['@leyyo/x-mono', ...server]);
     assert.deepEqual(vitestConditions.of('development', '@leyyo/x-mono'), [
       '@leyyo/x-mono',
@@ -236,6 +236,73 @@ describe('vitestConditions', () => {
     assert.equal(conditions.indexOf('@leyyo/x-mono'), conditions.lastIndexOf('@leyyo/x-mono'));
     conditions.push('extra');
     assert.ok(!vitestConditions.of('test', '@leyyo/x-mono').includes('extra'));
+  });
+
+  /**
+   * Which file of the package `name` with `exports` a test file gets, and which one a package in
+   * `node_modules` that the test file imports: the first through Vite with the conditions of the
+   * kit, the second from Node itself (`import` and `require`).
+   */
+  const copiesOf = async (exports: Record<string, string>): Promise<unknown> => {
+    const folder = vitestKit.tempFolder({
+      'package.json': '{ "type": "module" }',
+      'node_modules/realm/package.json': JSON.stringify({ name: 'realm', exports }),
+      'node_modules/realm/index.mjs': "export const file = 'index.mjs';",
+      'node_modules/realm/bundler.mjs': "export const file = 'bundler.mjs';",
+      'node_modules/realm/index.js': "exports.file = 'index.js';",
+      'node_modules/user/package.json': '{ "name": "user", "type": "module", "main": "index.js" }',
+      'node_modules/user/index.js': [
+        "import { createRequire } from 'node:module';",
+        "export { file as imported } from 'realm';",
+        "export const required = createRequire(import.meta.url)('realm').file;",
+      ].join('\n'),
+      'entry.js':
+        "export { file as test } from 'realm'; export { imported, required } from 'user';",
+    });
+    const conditions = vitestConditions.of('test', '@leyyo/x-mono');
+    const vite = await createServer({
+      root: folder.path,
+      configFile: false,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, ws: false, watch: null },
+      optimizeDeps: { noDiscovery: true },
+      resolve: { conditions },
+      ssr: { resolve: { conditions, externalConditions: conditions } },
+    });
+    try {
+      return { ...(await vite.ssrLoadModule('/entry.js')) };
+    } finally {
+      await vite.close();
+    }
+  };
+
+  test('[test-t179] a package with a CommonJS file, an ES module for Node and one for bundlers is loaded once: a test gets the copy that Node gives its packages', async () => {
+    assert.deepEqual(
+      await copiesOf({
+        module: './bundler.mjs',
+        'module-sync': './index.mjs',
+        node: './index.js',
+        default: './index.mjs',
+      }),
+      { test: 'index.mjs', imported: 'index.mjs', required: 'index.mjs' },
+    );
+  });
+
+  test('[test-t180] module-sync wins or loses by its place in the exports, with or without an import key, as in Node', async () => {
+    const same = (file: string): unknown => ({ test: file, imported: file, required: file });
+    assert.deepEqual(
+      await copiesOf({ 'module-sync': './index.mjs', default: './index.js' }),
+      same('index.mjs'),
+    );
+    assert.deepEqual(
+      await copiesOf({ node: './index.js', 'module-sync': './index.mjs' }),
+      same('index.js'),
+    );
+    assert.deepEqual(
+      await copiesOf({ 'module-sync': './index.mjs', import: './bundler.mjs' }),
+      same('index.mjs'),
+    );
   });
 });
 

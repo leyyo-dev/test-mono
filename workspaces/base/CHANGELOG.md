@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.43 (2026-12-24)
+
+vitestConditions.of adds module-sync, so a test loads one copy of a package (common-2070)
+
 ## 2.0.42 (2026-12-23)
 
 tests: the suite passes against the built packages (test:dist)
