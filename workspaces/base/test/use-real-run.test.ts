@@ -1,6 +1,9 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { DeveloperError } from '@leyyo/core';
@@ -55,4 +58,29 @@ describe('after the suites', () => {
       (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.test.real-run-invalid',
     );
   });
+
+  test('[test-t181] a suite whose setup fails is recorded as failed, also when its own cleanup throws after it', async () => {
+    const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'real-run-broken-'));
+    const top = fileURLToPath(new URL('../../../', import.meta.url));
+    const run = promisify(execFile)(
+      process.execPath,
+      [
+        path.join(top, 'node_modules/vitest/vitest.mjs'),
+        'run',
+        '--root',
+        top,
+        '--config',
+        path.join(top, 'workspaces/base/test/fixtures/real-run/vitest.config.ts'),
+      ],
+      { cwd: top, env: { ...process.env, LEYYO_REAL_RUNS: '1', TEST_BROKEN_ROOT: broken } },
+    );
+    await assert.rejects(run, /the server is not ready/);
+    const { runs } = JSON.parse(
+      fs.readFileSync(path.join(broken, 'docs/real-runs.json'), 'utf8'),
+    ) as { runs: { result: string; tests: number }[] };
+    assert.deepEqual(
+      runs.map((r) => [r.result, r.tests]),
+      [['fail', 0]],
+    );
+  }, 60_000);
 });

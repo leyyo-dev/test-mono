@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   afterAll,
+  aroundAll,
   afterEach,
   beforeAll,
   beforeEach,
@@ -114,7 +115,7 @@ export interface VitestKit {
    * Records the run of a suite that needs a real server in `docs/real-runs.json` of the
    * repository (`realRuns.record`): call it once, first in the gated `describe` (at the level of
    * the file: for all its tests). After the suite, with `LEYYO_REAL_RUNS=1`, the line of `run`
-   * gets the tests that ran and `pass` only when all of them and the hooks passed. A skipped
+   * gets the tests that ran and `pass` only when all of them and every hook of the suite passed. A skipped
    * suite (`describe.skipIf(url === undefined)`) runs no hook, so it writes nothing.
    * @throws {DeveloperError} `leyyo.test.real-run-invalid` at once for an empty package or target
    * or an unknown kind; after the suite, the errors of `realRuns.record`.
@@ -241,13 +242,20 @@ class VitestKitImpl implements VitestKit {
   useRealRun(run: RealRunTarget, options: RealRunOptions = {}): void {
     // Checked at once: the switch is off and the suite empty, so nothing is written.
     realRuns.record(run, { file: '', name: '', tests: 0, failed: false }, { env: {} });
-    // eslint-disable-next-line no-empty-pattern -- Vitest reads the first parameter as fixtures and takes only a destructuring pattern
-    afterAll(({}, suite) => {
-      realRuns.record(
-        run,
-        { file: suite.file.filepath, name: suite.fullTestName ?? '', ...realRuns.tally(suite) },
-        options,
-      );
+    // Around the suite, not in an `afterAll`: Vitest runs the first registered one last and none
+    // after one that throws, so a setup that failed and broke the suite's own cleanup too left no
+    // record, and the run counted as passed (test-t181).
+    // eslint-disable-next-line no-empty-pattern -- Vitest reads the second parameter as fixtures and takes only a destructuring pattern
+    aroundAll(async (runSuite, {}, suite) => {
+      try {
+        await runSuite();
+      } finally {
+        realRuns.record(
+          run,
+          { file: suite.file.filepath, name: suite.fullTestName ?? '', ...realRuns.tally(suite) },
+          options,
+        );
+      }
     });
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.45 (2026-12-24)
+
+useRealRun: a suite whose setup and cleanup both fail is recorded as failed (test-t181)
+
 ## 2.0.44 (2026-12-24)
 
 the temp folder of a test file has 60 s to be removed, so a busy disk fails no file whose tests passed

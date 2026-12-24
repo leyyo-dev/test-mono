@@ -64,10 +64,13 @@ repositories). A forgotten one leaked state into the next test.
      gets one line: the sum of the last result of each suite that ran that day, kept in
      `node_modules/.cache/leyyo-test/real-runs.json` (untracked in every repository). No run
      identity is needed for it, and running one file again changes only its own part.
-   - **The count comes from Vitest's task tree** in an `afterAll` of the suite (`pass` and `fail`
+   - **The count comes from Vitest's task tree** in an `aroundAll` of the suite (`pass` and `fail`
      states; a failed hook marks the suite). A skipped suite runs no hook, which is what keeps it
-     from writing. `afterAll(({}, suite) => ...)` carries the one `eslint-disable` of the file:
-     Vitest 5 reads the first parameter as fixtures and takes only a destructuring pattern.
+     from writing. It was an `afterAll` until 2026-12-24: Vitest runs the one registered first
+     last, and none after one that throws, so a suite whose setup failed and whose own cleanup then
+     tripped left no record, and six broken files of entity-mono on Couchbase counted as `pass`
+     (test-t181). The hook carries the one `eslint-disable` of the file: Vitest 5 reads the second
+     parameter as fixtures and takes only a destructuring pattern.
    - **A lock folder, not a merge**: workers are processes (forks), so the read-change-rename of
      the file is guarded by `mkdir` of `real-runs.lock` next to the state, waited for with
      `Atomics.wait` (a test file with fake timers cannot stall it), given up after 10 seconds and
