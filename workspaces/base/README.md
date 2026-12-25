@@ -275,7 +275,8 @@ LEYYO_REAL_RUNS=1 npm test
   `node_modules/.cache/leyyo-test/real-runs.json`, never committed.
 - The file is created when missing, written as Prettier formats it, through a temp file and a
   rename, behind a lock folder: test files that end at the same time lose no line. A lock left by
-  a run cut short is taken over after 30 seconds; a file that is not `{ "runs": [...] }` is
+  a run cut short is taken over after 30 seconds, and a writer removes only its own lock (test-t184,
+  test-t185); a file that is not `{ "runs": [...] }` is
   refused (`leyyo.test.real-runs-unreadable`) and left as it is.
 - Another runner calls `realRuns.record(run, { file, name, tests, failed })` of `@leyyo/test`
   itself; `realRuns.tally(task)` counts the tests of a task tree, `realRuns.rootOf(file)` finds

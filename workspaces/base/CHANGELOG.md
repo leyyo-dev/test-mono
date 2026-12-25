@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.47 (2026-12-25)
+
+test: real runs share one server without losing lines
+
 ## 2.0.45 (2026-12-24)
 
 useRealRun: a suite whose setup and cleanup both fail is recorded as failed (test-t181)

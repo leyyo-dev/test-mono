@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { DeveloperError } from '@leyyo/core';
 import { RealRunKindItems, realRuns, type RealRunSuite, type RealRunTarget } from '@leyyo/test';
@@ -36,6 +36,10 @@ function fileOf(root: string): { text: string; runs: unknown[] } {
 }
 
 describe('realRuns.record', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   test('[test-t166] the file is made with the line of the suite, as Prettier formats it, only when switched on', async () => {
     const root = vitestKit.tempFolder().path;
     const suite = suiteOf(root, 'couchbase.test.ts', 39);
@@ -227,6 +231,56 @@ describe('realRuns.record', () => {
     assert.equal(new Set(lines.map((l) => `${l.package} ${l.target}`)).size, 24);
     assert.equal(await check(text, { parser: 'json' }), true);
     assert.deepEqual(fs.readdirSync(path.join(root, 'docs')), ['real-runs.json']);
+    assert.equal(fs.existsSync(lock), false);
+  });
+
+  test('[test-t184] a writer that lost its lock to the next one leaves that lock in place', () => {
+    const folder = vitestKit.tempFolder();
+    const lock = folder.pathOf('node_modules/.cache/leyyo-test/real-runs.lock');
+    const rename = fs.renameSync;
+    // While this writer works, its lock grows stale and another writer takes it over.
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      fs.rmSync(lock, { recursive: true });
+      fs.mkdirSync(lock);
+      fs.writeFileSync(path.join(lock, 'next'), '');
+      rename(from, to);
+    });
+    realRuns.record(COUCHBASE, suiteOf(folder.path, 'a.test.ts', 1), {
+      root: folder.path,
+      now: DAY,
+      env: ON,
+    });
+    assert.deepEqual(fs.readdirSync(lock), ['next']);
+  });
+
+  test('[test-t185] a waiter that saw a stale lock does not remove the one another waiter took over', () => {
+    const folder = vitestKit.tempFolder();
+    const lock = folder.pathOf('node_modules/.cache/leyyo-test/real-runs.lock');
+    fs.mkdirSync(lock, { recursive: true });
+    fs.writeFileSync(path.join(lock, 'dead'), '');
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(lock, old, old);
+    const stat = fs.statSync;
+    const seen: string[][] = [];
+    vi.spyOn(fs, 'statSync').mockImplementation(((file: string) => {
+      const result = stat(file);
+      if (file === lock) {
+        seen.push(fs.readdirSync(lock));
+        fs.rmSync(lock, { recursive: true });
+        if (seen.length === 1) {
+          // The other waiter is faster: the lock is its own from here on, until the next look.
+          fs.mkdirSync(lock);
+          fs.writeFileSync(path.join(lock, 'next'), '');
+        }
+      }
+      return result;
+    }) as never);
+    realRuns.record(COUCHBASE, suiteOf(folder.path, 'a.test.ts', 1), {
+      root: folder.path,
+      now: DAY,
+      env: ON,
+    });
+    assert.deepEqual(seen, [['dead'], ['next']]);
     assert.equal(fs.existsSync(lock), false);
   });
 });

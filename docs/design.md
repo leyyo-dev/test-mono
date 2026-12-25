@@ -74,9 +74,11 @@ repositories). A forgotten one leaked state into the next test.
    - **A lock folder, not a merge**: workers are processes (forks), so the read-change-rename of
      the file is guarded by `mkdir` of `real-runs.lock` next to the state, waited for with
      `Atomics.wait` (a test file with fake timers cannot stall it), given up after 10 seconds and
-     taken over when 30 seconds old. Two waiters that take over the same stale lock in the same
-     instant could both hold it; it needs a run cut short and two files ending within a
-     millisecond, and the worst outcome is one lost line of that run.
+     taken over when 30 seconds old. The lock holds a file named after its owner; a writer removes
+     that file, then the folder only when it is empty, so neither a slow holder (test-t184) nor a
+     second waiter that saw the same stale lock (test-t185) removes the lock of the next one. A
+     holder stopped for more than 30 seconds still finishes its write: the worst outcome is one
+     lost line.
    - `RealRunKind` and `RealRunResult` are literals (`lit`), registered in `src/literals.ts`.
    - Not done here: the other repositories do not call it yet (adoption is planned per repository).
 8. **`vitestConditions` answers Node's own conditions** (2026-12-24, common-2070; Claude's decision):

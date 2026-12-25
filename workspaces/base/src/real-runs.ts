@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DeveloperError } from '@leyyo/core';
@@ -174,7 +175,7 @@ class RealRunsImpl implements RealRuns {
     const cache = path.join(root, 'node_modules', '.cache', 'leyyo-test');
     fs.mkdirSync(cache, { recursive: true });
     const lock = path.join(cache, 'real-runs.lock');
-    this._lock(lock);
+    const owner = this._lock(lock);
     try {
       const sum = this._sumOfDay(path.join(cache, 'real-runs.json'), date, run, {
         ...suite,
@@ -191,7 +192,7 @@ class RealRunsImpl implements RealRuns {
       this._writeLine(path.join(root, 'docs', 'real-runs.json'), line);
       return line;
     } finally {
-      fs.rmSync(lock, { recursive: true, force: true });
+      this._unlock(lock, [owner]);
     }
   }
 
@@ -305,21 +306,26 @@ class RealRunsImpl implements RealRuns {
 
   /**
    * Takes the lock folder `lock`, waiting for another writer; a lock older than `LOCK_STALE_MS`
-   * was left by a run cut short and is taken over.
+   * was left by a run cut short and is taken over. Answers the owner: the name of the file that
+   * marks the lock as this writer's.
    */
-  private _lock(lock: string): void {
+  private _lock(lock: string): string {
+    const owner = randomUUID();
     const start = Date.now();
     const sleeper = new Int32Array(new SharedArrayBuffer(4));
     for (;;) {
       try {
         fs.mkdirSync(lock);
-        return;
+        fs.writeFileSync(path.join(lock, owner), '');
+        return owner;
       } catch {
-        // Held by another writer, or left behind.
+        // Held by another writer, left behind, or removed before the owner was written.
       }
       try {
+        // The owners are read before the age, so only the stale lock is removed, never a newer one.
+        const owners = fs.readdirSync(lock);
         if (Date.now() - fs.statSync(lock).mtimeMs >= LOCK_STALE_MS) {
-          fs.rmSync(lock, { recursive: true, force: true });
+          this._unlock(lock, owners);
           continue;
         }
       } catch {
@@ -339,6 +345,21 @@ class RealRunsImpl implements RealRuns {
       }
       // Sleeps without a timer, so a test file with fake timers cannot stop the wait.
       Atomics.wait(sleeper, 0, 0, LOCK_STEP_MS);
+    }
+  }
+
+  /**
+   * Removes the lock folder of `owners`. One that another writer took over meanwhile stays: its
+   * owner is another file, and a folder that is not empty is not removed.
+   */
+  private _unlock(lock: string, owners: readonly string[]): void {
+    try {
+      for (const owner of owners) {
+        fs.unlinkSync(path.join(lock, owner));
+      }
+      fs.rmdirSync(lock);
+    } catch {
+      // Not this lock any more.
     }
   }
 }
