@@ -70,6 +70,20 @@ describe('orders', () => {
     for the timeout); a JSON body that does not parse reaches the server as text.
   - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
     too (`HttpServerHost`). Without it the application uses the global ones, as in production.
+  - `strict`: with `classes`, a dependency the test gave neither in `classes` nor in
+    `overrides` fails the start with `leyyo.core.di.no-provider`, naming the class and the
+    accessor that needs it, as NestJS's testing module fails for a provider it was not given.
+    Without it a forgotten mock runs the real class. Off by default; without `classes` it is
+    `leyyo.test.strict-without-classes` (test-t188 to test-t190):
+
+    ```ts
+    const app = vitestKit.useTestApp({
+      classes: [OrderService],
+      strict: true,
+      overrides: [{ key: OrderRepository, provider: { useValue: orders } }],
+    });
+    ```
+
   - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default. The
     capture begins before the start, so `app.logs` also holds the lines written while the
     application starts (the warning of a `.native` override, "A knex shares a SQL connection").

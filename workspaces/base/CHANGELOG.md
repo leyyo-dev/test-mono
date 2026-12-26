@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.49 (2026-12-26)
+
+test: strict option of the test application, a forgotten dependency fails the start (nvl-1036, test-t188 to t190)
+
 ## 2.0.48 (2026-12-26)
 
 HttpReply of inject() beside call(), and its strict JSON body (test-187)

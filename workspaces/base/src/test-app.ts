@@ -80,6 +80,13 @@ export interface TestAppOptions {
    * production.
    */
   readonly classes?: readonly AnyClass[];
+  /**
+   * Makes the container of `classes` strict: the start fails with `leyyo.core.di.no-provider`,
+   * naming the class, when an `@Inject` of a class it sees has neither a class in `classes` nor an
+   * override (`overrides`), as `Test.createTestingModule` of NestJS fails for a provider it was not
+   * given (nvl-1036). Off by default; needs `classes`.
+   */
+  readonly strict?: boolean;
   /** Raw config values by key (`ORDERS_URL`), the only config source; no environment variables. */
   readonly config?: Readonly<Record<string, unknown>>;
   /**
@@ -193,10 +200,20 @@ export class TestAppImpl implements TestApp {
   constructor(private readonly _options: TestAppOptions) {
     const classes = _options.classes;
     if (classes === undefined) {
+      if (_options.strict === true) {
+        throw new DeveloperError(
+          'leyyo.test.strict-without-classes',
+          'A strict test application needs the list of its classes',
+          {
+            hint: 'strict checks that every dependency of the classes the application sees is given; without classes it sees every class the file loaded, the real ones of every dependency.',
+            fix: 'List the classes under test and the hosts: testKit.app({ classes: [OrderService], strict: true, overrides: [...] }).',
+          },
+        );
+      }
       this.container = globalContainer;
       this._lifecycle = globalLifecycle;
     } else {
-      this.container = new Container({ classes: [...classes] });
+      this.container = new Container({ classes: [...classes], strict: _options.strict === true });
       this._lifecycle = new Lifecycle({ container: this.container, registry: new Registry() });
     }
   }
