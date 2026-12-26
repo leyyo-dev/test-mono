@@ -81,7 +81,11 @@ describe('orders', () => {
   that took the old one keep it), `call(Controller, 'method', input, { correlationId, values, prepare })`
   (in a context of its own; `values` are `[token, value]` pairs, e.g. `[ctx.tokens.tenantId, 't1']`;
   never throws: an error result; test-t88; the body of a success is typed as the method returns
-  it, so `if (result.ok) result.body.total` needs no cast, test-t161), `inject({ method, path, query, headers, body })`, `run(fn, { correlationId, values })`,
+  it, so `if (result.ok) result.body.total` needs no cast, test-t161), `inject({ method, path, query, headers, body })` (a request to the in-memory HTTP server; the
+  reply is an `HttpReply`: `status`, `headers` (the names as the server writes them: `ETag`,
+  `Correlation-Id`) and `body`, the error object of a failure too, while `call` answers `ok` and
+  `body`, and `status` only on a failure; an object `body` is sent as `application/json`, read as strictly as over
+  the network, so `"100"` is no number), `run(fn, { correlationId, values })`,
   `inCall(fn)` (runs `fn` as a call, so call-scoped instances get `complete`, `fail` and `release`),
   `logs`, `stop()` (it puts every state back, also when the stop of the lifecycle fails).
 - `testKit.errorOf(outcome)`: the error of a failed call, of a reply of 400 or more (revived by

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.48 (2026-12-26)
+
+HttpReply of inject() beside call(), and its strict JSON body (test-187)
+
 ## 2.0.47 (2026-12-25)
 
 test: real runs share one server without losing lines
