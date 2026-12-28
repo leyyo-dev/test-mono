@@ -3,6 +3,7 @@
 import { defineLiteral } from '@leyyo/core';
 import { RealRunKindItems } from './real-run-kind.ts';
 import { RealRunResultItems } from './real-run-result.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(RealRunKindItems, 'leyyo.test.RealRunKind');
-defineLiteral(RealRunResultItems, 'leyyo.test.RealRunResult');
+defineLiteral(RealRunKindItems, FQN.of('RealRunKind'));
+defineLiteral(RealRunResultItems, FQN.of('RealRunResult'));

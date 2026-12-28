@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/test-velo",
-  "version": "2.0.26",
+  "version": "2.0.27",
   "description": "Velo, the made-up bicycle shop chain of the Leyyo samples: one dictionary of cities, people, brands, models, suppliers, branches and logos, and seeded factories over it",
   "keywords": [
     "leyyo",
@@ -33,7 +33,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

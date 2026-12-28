@@ -341,7 +341,7 @@ conditions), so `defaultServerConditions` no longer needs an import from `vite` 
 
 ### `guardSuite(file, packageName, load)`
 
-The tests every package has for its guard (`src/guard.ts`, the first import of its `index.ts`):
+The tests every package has for its guard (`src/leyyo/guard.ts`, the first import of its `index.ts`):
 the package registers once per process, and a second copy fails at once with
 `leyyo.core.package.duplicate` naming it (test-t43). It replaces the `guard.test.ts` written by hand:
 
