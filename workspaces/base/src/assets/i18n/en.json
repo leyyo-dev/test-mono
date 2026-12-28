@@ -1,0 +1,12 @@
+{
+  "leyyo.test.RealRunKind": {
+    "account": "A real account",
+    "server": "A real server",
+    "container": "A container",
+    "emulator": "An emulator"
+  },
+  "leyyo.test.RealRunResult": {
+    "pass": "Passed",
+    "fail": "Failed"
+  }
+}

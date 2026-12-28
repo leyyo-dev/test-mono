@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-28)
+
+texts of RealRunKind and RealRunResult; the copy guard of test-velo
+
 ## 2.0.28 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

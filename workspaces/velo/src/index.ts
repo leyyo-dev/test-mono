@@ -1,3 +1,4 @@
+import './leyyo/guard.ts';
 import './literals.ts';
 
 export { BikeCategoryItems, type BikeCategory } from './bike-category.ts';
