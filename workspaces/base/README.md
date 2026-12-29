@@ -69,21 +69,24 @@ describe('orders', () => {
     also while the server has not answered or its stream does not end (`GatewayTimeoutError`
     for the timeout); a JSON body that does not parse reaches the server as text.
   - `classes`: a container and a lifecycle of its own that see only these classes; list the hosts
-    too (`HttpServerHost`). Without it the application uses the global ones, as in production.
-  - `strict`: with `classes`, a dependency the test gave neither in `classes` nor in
-    `overrides` fails the start with `leyyo.core.di.no-provider`, naming the class and the
-    accessor that needs it, as NestJS's testing module fails for a provider it was not given.
-    Without it a forgotten mock runs the real class. Off by default; without `classes` it is
-    `leyyo.test.strict-without-classes` (test-t188 to test-t190):
+    too (`HttpServerHost`). A dependency the test gave neither in `classes` nor in `overrides`
+    fails the start with `leyyo.core.di.no-provider`, naming the class and the accessor that needs
+    it, as NestJS's testing module fails for a provider it was not given (test-t188, test-t189).
+    Without `classes` the application uses the global ones, as in production: every class the file
+    loaded is the real one unless `overrides` replaces it (test-t193), so a unit test lists its
+    `classes` and an end-to-end test does not:
 
     ```ts
     const app = vitestKit.useTestApp({
       classes: [OrderService],
-      strict: true,
       overrides: [{ key: OrderRepository, provider: { useValue: orders } }],
     });
     ```
 
+  - `strict`: with `false` an application of `classes` starts also when a service that no
+    controller, host or policy reaches misses a dependency; the first read of it fails then, and
+    code that catches the error hides it (test-t192). On by default with `classes`; `strict: true` without them is `leyyo.test.strict-without-classes`
+    (test-t190).
   - `captureLogs`: the log lines go to `app.logs` instead of the console; on by default. The
     capture begins before the start, so `app.logs` also holds the lines written while the
     application starts (the warning of a `.native` override, "A knex shares a SQL connection").

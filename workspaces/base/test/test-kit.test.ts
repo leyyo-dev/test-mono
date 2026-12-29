@@ -8,6 +8,8 @@ import {
   defineAslRules,
   Field,
   HttpError,
+  Inject,
+  Injectable,
   InternalServerError,
   lifecycle,
   NoInput,
@@ -22,6 +24,13 @@ import { Get } from '@leyyo/common-http';
 import { Controller, HttpServerHost } from '@leyyo/server';
 import { testKit, type TestApp } from '@leyyo/test';
 import { OrderController, OrderRepo } from './fixture.ts';
+
+/** A service no controller reaches, as the class under test of a unit test is. */
+@Injectable()
+class OrderReport {
+  @Inject(OrderRepo)
+  accessor repo!: OrderRepo;
+}
 
 interface ShopFields {
   tenantId: string;
@@ -149,9 +158,9 @@ describe('testKit.app', () => {
     assert.throws(() => app?.inject({ method: 'GET', path: '/x' }), { message: /no HTTP server/ });
   });
 
-  test('[test-t188] strict: a dependency the test did not give fails the start and names it', async () => {
+  test('[test-t188] with classes a dependency the test did not give fails the start and names it', async () => {
     await assert.rejects(
-      testKit.app({ classes: [OrderController, HttpServerHost], strict: true }),
+      testKit.app({ classes: [OrderController, HttpServerHost] }),
       testMatch.error({
         code: 'leyyo.core.di.no-provider',
         message: 'No provider for OrderRepo, required by the @Inject accessor OrderController.repo',
@@ -159,17 +168,15 @@ describe('testKit.app', () => {
     );
   });
 
-  test('[test-t189] strict: a dependency given as an override or in classes starts', async () => {
+  test('[test-t189] with classes a dependency given as an override or in classes starts', async () => {
     app = await testKit.app({
       classes: [OrderController, HttpServerHost],
-      strict: true,
       overrides: [{ key: OrderRepo, provider: { useValue: new OrderRepo() } }],
     });
     assert.ok(app.get(OrderController).repo instanceof OrderRepo);
     await app.stop();
     app = await testKit.app({
       classes: [OrderController, OrderRepo, HttpServerHost],
-      strict: true,
     });
     assert.ok(app.get(OrderController).repo instanceof OrderRepo);
   });
@@ -179,6 +186,21 @@ describe('testKit.app', () => {
       testKit.app({ strict: true }),
       testMatch.error({ code: 'leyyo.test.strict-without-classes' }),
     );
+  });
+
+  test('[test-t192] strict: false starts a service without its dependency, which fails at its first read', async () => {
+    await assert.rejects(
+      testKit.app({ classes: [OrderReport], http: false }),
+      testMatch.error({ code: 'leyyo.core.di.no-provider', params: { requiredBy: 'OrderReport' } }),
+    );
+    app = await testKit.app({ classes: [OrderReport], strict: false, http: false });
+    const report = app.get(OrderReport);
+    assert.throws(() => report.repo, { message: /No provider for OrderRepo/ });
+  });
+
+  test('[test-t193] without classes a dependency the test did not replace is the real class', async () => {
+    app = await testKit.app();
+    assert.ok(app.get(OrderController).repo instanceof OrderRepo);
   });
 
   test('[test-t92] classes give the application a container of its own', async () => {

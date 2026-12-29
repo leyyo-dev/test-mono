@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.53 (2026-12-29)
+
+test: an application of classes is strict by default (test-191)
+
 ## 2.0.52 (2026-12-28)
 
 texts of RealRunKind and RealRunResult; the copy guard of test-velo

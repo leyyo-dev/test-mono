@@ -77,14 +77,17 @@ export interface TestAppOptions {
    * The only classes the application sees: a container of its own with these classes and a
    * lifecycle of its own. List the hosts too (`HttpServerHost`). Without it the application uses
    * the global container and lifecycle and sees every class the test file loaded, as in
-   * production.
+   * production. A dependency given in neither `classes` nor `overrides` fails the start (`strict`).
    */
   readonly classes?: readonly AnyClass[];
   /**
-   * Makes the container of `classes` strict: the start fails with `leyyo.core.di.no-provider`,
-   * naming the class, when an `@Inject` of a class it sees has neither a class in `classes` nor an
-   * override (`overrides`), as `Test.createTestingModule` of NestJS fails for a provider it was not
-   * given (nvl-1036). Off by default; needs `classes`.
+   * Whether the container of `classes` is strict: the start fails with
+   * `leyyo.core.di.no-provider`, naming the class, when an `@Inject` of a class it sees has neither
+   * a class in `classes` nor an override (`overrides`), as `Test.createTestingModule` of NestJS
+   * fails for a provider it was not given (nvl-1036). On by default with `classes`; with `false`
+   * a dependency missing in a class that no controller, host or policy reaches (a service under
+   * test) fails only at its first read. Without `classes` the application
+   * runs the real classes, as in production, and `strict: true` is refused.
    */
   readonly strict?: boolean;
   /** Raw config values by key (`ORDERS_URL`), the only config source; no environment variables. */
@@ -206,14 +209,14 @@ export class TestAppImpl implements TestApp {
           'A strict test application needs the list of its classes',
           {
             hint: 'strict checks that every dependency of the classes the application sees is given; without classes it sees every class the file loaded, the real ones of every dependency.',
-            fix: 'List the classes under test and the hosts: testKit.app({ classes: [OrderService], strict: true, overrides: [...] }).',
+            fix: 'List the classes under test and the hosts, which is strict by itself: testKit.app({ classes: [OrderService], overrides: [...] }).',
           },
         );
       }
       this.container = globalContainer;
       this._lifecycle = globalLifecycle;
     } else {
-      this.container = new Container({ classes: [...classes], strict: _options.strict === true });
+      this.container = new Container({ classes: [...classes], strict: _options.strict !== false });
       this._lifecycle = new Lifecycle({ container: this.container, registry: new Registry() });
     }
   }

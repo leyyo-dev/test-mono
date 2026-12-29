@@ -91,6 +91,17 @@ repositories). A forgotten one leaked state into the next test.
      file no application loads, so this repository's own `vitest.shared.ts` moved to the kit.
    - test-t179 and test-t180 load small packages from a temp folder through a Vite server and through
      Node, and compare the files.
+9. **`classes` is strict by default** (2026-12-29, test-191; Claude's decision; it replaces the
+   opt-in `strict: true` of 2026-12-24): a test that lists its classes said what it wants to run, so
+   a dependency it forgot fails the start and is named. Before, that held only for what a
+   controller, host or policy reaches; for a service under test the failure waited for the first
+   read, where code that catches errors hid it. `strict: false` stays for a class whose missing
+   dependency the test never reaches.
+   - Without `classes` nothing changes: that is the application as in production, its dependencies
+     are the real ones on purpose, as with `imports: [AppModule]` of NestJS.
+   - A warning for each real class such a test runs was weighed and left out: every end-to-end test
+     would get it, for every class it did not replace, and the kit cannot tell a forgotten class
+     from a wanted one.
 
 ## NestJS and the kit
 
